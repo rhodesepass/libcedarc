@@ -216,6 +216,40 @@ static VIDDEC_CUSTOM_PARAM sVideoDecCustomParams[] =
     {VIDDEC_CUSTOMPARAM_DESCRIBE_HDR_STATIC_INFO,
      (OMX_INDEXTYPE)AWOMX_IndexParamVideoDescribeHDRStaticInfo}
 };
+//Temporarily for zero-copy buffer between decoder and encoder, maybe plus camera further.
+typedef struct PicRect
+{
+    int nLeft;
+    int nTop;
+    int nWidth;
+    int nHeight;
+}PicRect;
+typedef struct OmxPrivateBuffer {
+    uint64_t       nID;
+    //long long      nPts;
+    unsigned int   nFlag;
+    unsigned char* pAddrPhyY;
+    unsigned char* pAddrPhyC;
+    unsigned char* pAddrVirY;
+    unsigned char* pAddrVirC;
+    int            bEnableCrop;
+    //PicRect        sCropInfo;
+    int            nLeft;
+    int            nTop;
+    int            nWidth;
+    int            nHeight;
+
+    /*int            ispPicVar;
+    int            ispPicVarChroma;     //chroma  filter  coef[0-63],  from isp
+    int            bUseInputBufferRoi;*/
+    //VencROIConfig  roi_param[8];
+    //int            bAllocMemSelf;
+    int            nShareBufFd;
+    //unsigned char  bUseCsiColorFormat;
+    //VENC_PIXEL_FMT eCsiColorFormat;
+
+    //int             envLV;
+}OmxPrivateBuffer;
 
 
 #endif

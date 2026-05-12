@@ -27,6 +27,7 @@ extern "C" {
 #include "OMX_IVCommon.h"
 #include "omx_pub_def.h"
 #include <semaphore.h>
+#include "omx_deinterlace.h"
 
 typedef int (*DecoderCallback)(void* pUserData, int eMessageId, void* param);
 
@@ -153,7 +154,7 @@ static inline void OmxVdecoderFreePortBuffer(OmxDecoder*d, AwOmxVdecPort* m, OMX
     return d->ops->freePortBuf(d, m, p);
 }
 
-OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out);
+OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out, OMX_BOOL bIsSecureVideoFlag);
 void OmxDestroyDecoder(OmxDecoder* pDec);
 #ifdef __cplusplus
 }

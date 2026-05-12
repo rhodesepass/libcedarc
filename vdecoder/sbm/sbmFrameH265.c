@@ -19,7 +19,10 @@
 #include <pthread.h>
 #include "sbm.h"
 #include "CdcMessageQueue.h"
-#include "log.h"
+#include "cdc_log.h"
+
+//* should include other  '*.h'  before CdcMalloc.h
+#include "CdcMalloc.h"
 
 extern VideoStreamDataInfo *requestStream(SbmFrame *pSbm);
 extern int flushStream(SbmFrame *pSbm, VideoStreamDataInfo *pDataInfo, int bFlush);
@@ -27,6 +30,8 @@ extern int returnStream(SbmFrame* pSbm , VideoStreamDataInfo *pDataInfo);
 extern int addFramePic(SbmFrame* pSbm, FramePicInfo* pFramePic); //* addFramePic
 extern FramePicInfo* requestEmptyFramePic(SbmFrame* pSbm);
 
+extern int SbmHevcHwSearchStartCode(SbmFrame *pSbm,char* sbmDataPtr, \
+	                               int sbmDataLen, int* nAfterStartCodeIdx, unsigned char* buffer);
 
 
 typedef enum SbmHevcNaluType
@@ -102,38 +107,7 @@ static s32 checkBitStreamTypeWithStartCode(SbmFrame* pSbm,
     //*1. process sbm-cycle-buffer case
     //logd("the_111,bSecureVideoFlag=%d",pSbm->mConfig.bSecureVideoFlag);
 
-    if(pSbm->mConfig.bSecureVideoFlag == 1)
-    {
-        pBuf = (char *)malloc(pStream->nLength+32);
-        if(pBuf == NULL)
-        {
-            loge("*** malloc pBuf failed, size = %d",pStream->nLength);
-            return -2;
-        }
-        if(pStream->pData + pStream->nLength <= pEnd)
-        {
-            //logd("the_111");
-            CdcMemRead(pSbm->mConfig.memops, pBuf, pStream->pData, pStream->nLength);
-        }
-        else
-        {
-            //logd("the_111");
-            s32 nFirsrPart;
-            nFirsrPart = pEnd-pStream->pData+1;
-            CdcMemRead(pSbm->mConfig.memops, pBuf, pStream->pData, nFirsrPart);
-            CdcMemRead(pSbm->mConfig.memops, pBuf+nFirsrPart,
-                       pStart, pStream->nLength-nFirsrPart);
-
-        }
-        pStart = pBuf;
-        pEnd   = pBuf + pStream->nLength;
-        //logd("the_121,pStart=%p,pEnd=%p\n",pStart,pEnd);
-    }
-    else
-    {
-        //logd("the_222");
-        pBuf = pStream->pData;
-    }
+    pBuf = pStream->pData;
 
     while((nHadCheckBytesLen + 6) < pStream->nLength)
     {
@@ -214,40 +188,8 @@ static s32 checkBitStreamTypeWithoutStartCode(SbmFrame* pSbm,
 
     s32 nHadProcessLen = 0;
 
-    logd("the_111,bSecureVideoFlag=%d",pSbm->mConfig.bSecureVideoFlag);
+    pBuf = pStream->pData;
 
-    if(pSbm->mConfig.bSecureVideoFlag == 1)
-    {
-        pBuf = (char *)malloc(pStream->nLength+32);
-        if(pBuf == NULL)
-        {
-            loge("*** malloc pBuf failed, size = %d",pStream->nLength);
-            return -2;
-        }
-        if(pStream->pData + pStream->nLength <= pEnd)
-        {
-            logv("the_111");
-            CdcMemRead(pSbm->mConfig.memops, pBuf, pStream->pData, pStream->nLength);
-        }
-        else
-        {
-            logv("the_112");
-            s32 nFirsrPart;
-            nFirsrPart = pEnd - pStream->pData +1;
-            CdcMemRead(pSbm->mConfig.memops, pBuf, pStream->pData, nFirsrPart);
-            CdcMemRead(pSbm->mConfig.memops, pBuf+nFirsrPart,
-                       pStart, pStream->nLength-nFirsrPart);
-
-        }
-        pStart = pBuf;
-        pEnd   = pBuf + pStream->nLength;
-        logv("the_121,pStart=%p,pEnd=%p\n",pStart,pEnd);
-    }
-    else
-    {
-        logv("the_222");
-        pBuf = pStream->pData;
-    }
     while(nHadProcessLen < pStream->nLength)
     {
         logv("the_222,pBuf=%p,pStart=%p,pEnd=%p\n",pBuf,pStart,pEnd);
@@ -314,6 +256,12 @@ s32 HevcSbmFrameCheckBitStreamType(SbmFrame* pSbm)
     s32 nRet = VDECODE_RESULT_NO_BITSTREAM;
     s32 bStartCode_with = 0;
     s32 bStartCode_without = 0;
+
+    if(pSbm->mConfig.bSecureVideoFlag==1)
+    {
+        pSbm->bStreamWithStartCode = 1;
+        return 0;
+    }
 
     while(nReqeustCounter < nUpLimitCount)
     {
@@ -405,7 +353,7 @@ static void chooseFramePts(DetectFramePicInfo* pDetectInfo)
     pDetectInfo->pCurFramePic->nPts = -1;
     for(i=0; i < MAX_FRAME_PTS_LIST_NUM; i++)
     {
-        logv("*** choose pts: %lld, i = %d",pDetectInfo->nCurFramePtsList[i], i);
+        logv("*** choose pts: %lld, i = %d", (long long int)pDetectInfo->nCurFramePtsList[i], i);
         if(pDetectInfo->nCurFramePtsList[i] != -1)
         {
             pDetectInfo->pCurFramePic->nPts = pDetectInfo->nCurFramePtsList[i];
@@ -439,6 +387,7 @@ static void initFramePicInfo(DetectFramePicInfo* pDetectInfo)
 
 }
 
+#if 0
 static int searchStartCode(SbmFrame* pSbm, int* pAfterStartCodeIdx)
 {
     char* pStart = pSbm->pStreamBuffer;
@@ -519,6 +468,60 @@ static int searchStartCode(SbmFrame* pSbm, int* pAfterStartCodeIdx)
 
 }
 
+#endif
+
+
+static int searchStartCode(SbmFrame* pSbm, int* pAfterStartCodeIdx)
+{
+    char* pStart = pSbm->pStreamBuffer;
+    char* pEnd   = pSbm->pStreamBufferEnd;
+    //char* pBuf = NULL;
+
+    DetectFramePicInfo* pDetectInfo = &pSbm->mDetectInfo;
+
+
+    char* pBuf = pDetectInfo->pCurStreamDataptr;
+    s32 nSize = pDetectInfo->nCurStreamDataSize - 3;
+
+    pBuf = pDetectInfo->pCurStreamDataptr;
+
+    if(pDetectInfo->nCurStreamRebackFlag)
+    {
+        logv("bHasTwoDataTrunk pSbmBuf: %p, pSbmBufEnd: %p, curr: %p, diff: %d ",
+                pStart, pEnd, pBuf, (u32)(pEnd - pBuf));
+        char tmpBuf[3];
+        while(nSize > 0)
+        {
+            tmpBuf[0] = readByteIdx(pBuf , pStart, pEnd, 0);
+            tmpBuf[1] = readByteIdx(pBuf , pStart, pEnd, 1);
+            tmpBuf[2] = readByteIdx(pBuf , pStart, pEnd, 2);
+            if(tmpBuf[0] == 0 && tmpBuf[1] == 0 && tmpBuf[2] == 1)
+            {
+                (*pAfterStartCodeIdx) += 3; //so that buf[0] is the actual data, not start code
+                return 0;
+            }
+            ptrPlusOne(&pBuf, pStart, pEnd);
+            ++(*pAfterStartCodeIdx);
+            --nSize;
+        }
+    }
+    else
+    {
+        while(nSize > 0)
+        {
+            if(pBuf[0] == 0 && pBuf[1] == 0 && pBuf[2] == 1)
+            {
+                (*pAfterStartCodeIdx) += 3; //so that buf[0] is the actual data, not start code
+                return 0;
+            }
+            ++pBuf;
+            ++(*pAfterStartCodeIdx);
+            --nSize;
+        }
+    }
+    return -1;
+
+}
 static inline int supplyStreamData(SbmFrame* pSbm)
 {
     char* pEnd   = pSbm->pStreamBufferEnd;
@@ -540,13 +543,18 @@ static inline int supplyStreamData(SbmFrame* pSbm)
     if(pStream == NULL)
     {
         logv("no bit stream");
-        SemTimedWait(&pSbm->streamDataSem, 20);
+        //SemTimedWait(&pSbm->streamDataSem, 20);
         return -1;
     }
 
     if(pStream->nLength <= 0)
     {
         flushStream(pSbm, pStream, 0);
+        return -1;
+    }
+    else if(pStream->bValid==0)
+    {
+        flushStream(pSbm, pStream, 1);
         return -1;
     }
 
@@ -627,7 +635,7 @@ static inline void storeNaluInfo(SbmFrame* pSbm, int nNaluType, int nNaluSize, c
 
     int nNaluIdx = pDetectInfo->pCurFramePic->nCurNaluIdx;
     NaluInfo* pNaluInfo = &pDetectInfo->pCurFramePic->pNaluInfoList[nNaluIdx];
-    logv("*** nNaluIdx = %d, pts = %lld",nNaluIdx, pDetectInfo->pCurStream->nPts);
+    logv("*** nNaluIdx = %d, pts = %lld",nNaluIdx, (long long int)pDetectInfo->pCurStream->nPts);
     if(nNaluIdx < MAX_FRAME_PTS_LIST_NUM)
         pDetectInfo->nCurFramePtsList[nNaluIdx] = pDetectInfo->pCurStream->nPts;
 
@@ -654,10 +662,11 @@ detect step:
 */
 static void detectWithStartCode(SbmFrame* pSbm)
 {
-    char tmpBuf[6] = {0};
+    unsigned char tmpBuf[6] = {0};
     char* pStart = pSbm->pStreamBuffer;
     char* pEnd   = pSbm->pStreamBufferEnd;
     int   bFirstSliceSegment = 0;
+	int nRet = 0;
 
     DetectFramePicInfo* pDetectInfo = &pSbm->mDetectInfo;
 
@@ -680,15 +689,19 @@ static void detectWithStartCode(SbmFrame* pSbm)
         {
             if(supplyStreamData(pSbm) != 0)
             {
-                if(pDetectInfo->bCurFrameStartCodeFound == 1 && pSbm->nEosFlag == 1)
+                if(/*pDetectInfo->bCurFrameStartCodeFound == 1 &&*/ pSbm->nEosFlag == 1)
                 {
-                    pDetectInfo->bCurFrameStartCodeFound = 0;
-                    chooseFramePts(pDetectInfo);
-                    addFramePic(pSbm, pDetectInfo->pCurFramePic);
-                    logd("find eos, flush last stream frame, pts = %lld",
+                    if(pDetectInfo->pCurFramePic->nlength != 0)
+                    {
+                        pDetectInfo->bCurFrameStartCodeFound = 0;
+                        chooseFramePts(pDetectInfo);
+                        addFramePic(pSbm, pDetectInfo->pCurFramePic);
+                        logv("find eos, flush last stream frame, pts = %lld",
                           (long long int)pDetectInfo->pCurFramePic->nPts);
-                    pDetectInfo->pCurFramePic = NULL;
+                        pDetectInfo->pCurFramePic = NULL;
+                     }
                 }
+                SemTimedWait(&pSbm->streamDataSem, 20);
                 return ;
             }
         }
@@ -701,7 +714,17 @@ static void detectWithStartCode(SbmFrame* pSbm)
 
         //*2. find startCode
         int nAfterStartCodeIdx = 0;
-        int nRet = searchStartCode(pSbm,&nAfterStartCodeIdx);
+        if(pSbm->mConfig.bSecureVideoFlag==0)
+        {
+            nRet = searchStartCode(pSbm,&nAfterStartCodeIdx);
+        }
+        else
+        {
+            //logd("****xyliu1:SbmHwSearchStartCode\n");
+            nRet = SbmHevcHwSearchStartCode(pSbm,pDetectInfo->pCurStreamDataptr, pDetectInfo->nCurStreamDataSize,\
+                                &nAfterStartCodeIdx, (unsigned char*)tmpBuf);
+            //logd("*****xyliu: search startcode ret=%d\n", nRet);
+        }
         if(nRet != 0 //*  can not find startCode
            || pDetectInfo->pCurFramePic->nCurNaluIdx > MAX_NALU_NUM_IN_FRAME)
         {
@@ -715,27 +738,16 @@ static void detectWithStartCode(SbmFrame* pSbm)
         //*3.  read the naluType and bFirstSliceSegment
         char* pAfterStartCodeBuf = pDetectInfo->pCurStreamDataptr + nAfterStartCodeIdx;
 
-        if(pSbm->mConfig.bSecureVideoFlag == 1)
-        {
-            if((pAfterStartCodeBuf) <= pEnd)
-            {
-                CdcMemRead(pSbm->mConfig.memops, &tmpBuf[0], pAfterStartCodeBuf, 1);
-            }
-            else
-            {
-                s32 d = (s32)(pAfterStartCodeBuf-pEnd) - 1;
-                CdcMemRead(pSbm->mConfig.memops, &tmpBuf[0], pStart+d, 1);
-            }
-        }
-        else
+        if(pSbm->mConfig.bSecureVideoFlag == 0)
         {
             tmpBuf[0] = readByteIdx(pAfterStartCodeBuf ,pStart, pEnd, 0);
         }
         int nNaluType = (tmpBuf[0] & 0x7e) >> 1;
 
         logv("*** nNaluType = %d",nNaluType);
-        if((nNaluType >= SBM_HEVC_NAL_VPS && nNaluType <= SBM_HEVC_NAL_AUD) ||
-            nNaluType == SBM_HEVC_NAL_SEI_PREFIX)
+        //fix for kodi_17 version:(nalu+SEI)+(nalu+SEI)+...+(nalu+SEI)
+        if((nNaluType >= SBM_HEVC_NAL_VPS && nNaluType <= SBM_HEVC_NAL_AUD)/* ||
+            nNaluType == SBM_HEVC_NAL_SEI_PREFIX*/)
         {
             /* Begining of access unit, needn't bFirstSliceSegment */
             if(pDetectInfo->bCurFrameStartCodeFound == 1)
@@ -750,19 +762,7 @@ static void detectWithStartCode(SbmFrame* pSbm)
 
         if(IsFrameNalu(nNaluType))
         {
-            if(pSbm->mConfig.bSecureVideoFlag == 1)
-            {
-                if((pAfterStartCodeBuf+2) <= pEnd)
-                {
-                    CdcMemRead(pSbm->mConfig.memops, &tmpBuf[2], pAfterStartCodeBuf+2, 1);
-                }
-                else
-                {
-                    s32 d = (s32)(pAfterStartCodeBuf+2-pEnd) - 1;
-                    CdcMemRead(pSbm->mConfig.memops, &tmpBuf[2], pStart+d, 1);
-                }
-            }
-            else
+            if(pSbm->mConfig.bSecureVideoFlag == 0)
             {
                 tmpBuf[2] = readByteIdx(pAfterStartCodeBuf ,pStart, pEnd, 2);
             }
@@ -796,7 +796,15 @@ static void detectWithStartCode(SbmFrame* pSbm)
         //*5. find the next startCode to determine size of cur nalu
         int nNaluSize = 0;
         nAfterStartCodeIdx = 0;
-        nRet = searchStartCode(pSbm,&nAfterStartCodeIdx);
+        if(pSbm->mConfig.bSecureVideoFlag ==0)
+        {
+            nRet = searchStartCode(pSbm,&nAfterStartCodeIdx);
+        }
+        else
+        {
+            nRet = SbmHevcHwSearchStartCode(pSbm,pDetectInfo->pCurStreamDataptr, pDetectInfo->nCurStreamDataSize,\
+                                &nAfterStartCodeIdx, (unsigned char*)tmpBuf);
+        }
         if(nRet != 0)//* can not find next startCode
         {
             nNaluSize = pDetectInfo->nCurStreamDataSize;
@@ -856,13 +864,17 @@ static void detectWithoutStartCode(SbmFrame* pSbm)
         {
             if(supplyStreamData(pSbm) != 0)
             {
-                if(pDetectInfo->bCurFrameStartCodeFound == 1 && pSbm->nEosFlag == 1)
+                if((pDetectInfo->bCurFrameStartCodeFound == 1) ||(pSbm->nEosFlag == 1))
                 {
-                    pDetectInfo->bCurFrameStartCodeFound = 0;
-                    chooseFramePts(pDetectInfo);
-                    addFramePic(pSbm, pDetectInfo->pCurFramePic);
-                    pDetectInfo->pCurFramePic = NULL;
+                    if(pDetectInfo->pCurFramePic->nlength != 0)
+                    {
+                        pDetectInfo->bCurFrameStartCodeFound = 0;
+                        chooseFramePts(pDetectInfo);
+                        addFramePic(pSbm, pDetectInfo->pCurFramePic);
+                        pDetectInfo->pCurFramePic = NULL;
+                    }
                 }
+                SemTimedWait(&pSbm->streamDataSem, 20);
                 return ;
             }
         }

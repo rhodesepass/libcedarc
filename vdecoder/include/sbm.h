@@ -17,7 +17,7 @@
 #include <pthread.h>
 
 #include "sbmInterface.h"
-#include "log.h"
+#include "cdc_log.h"
 #include "CdcMessageQueue.h"
 
 #ifdef __cplusplus
@@ -83,8 +83,12 @@ struct StreamBufferManagerFrame
 
     s32 (*checkBitStreamType)(SbmFrame* pSbm);
     void (*detectOneFramePic)(SbmFrame* pSbm);
+    int     bShowLogFlag;
 };
+
+
 #ifdef __cplusplus
 }
 #endif
 #endif
+

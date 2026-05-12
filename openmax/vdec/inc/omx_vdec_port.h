@@ -91,8 +91,8 @@ typedef struct _AwOmxVdecPort
     OMX_BOOL                        bAllocBySelfFlags;
     OMX_U32                         m_BufferCntActual;
     OMX_BOOL                        bEnabled;
+    OMX_BOOL                        bPopulated;
 }AwOmxVdecPort;
-
 
 static inline OMX_BOOL isInputPort(AwOmxVdecPort* mPort)
 {
@@ -140,8 +140,9 @@ void doSetPortMarkBuffer(AwOmxVdecPort* mPort, OMX_MARKTYPE* pMarkBuf);
 void returnPortBuffer(AwOmxVdecPort* mPort);
 OMX_BUFFERHEADERTYPE* doRequestPortBuffer(AwOmxVdecPort* mPort);
 
-OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* m_InPort, OMX_VIDEO_CODINGTYPE type);
-OMX_ERRORTYPE AwOmxVdecOutPortInit(AwOmxVdecPort* mPort);
+OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* m_InPort, OMX_VIDEO_CODINGTYPE type,
+                OMX_BOOL bIsSecureVideoFlag);
+OMX_ERRORTYPE AwOmxVdecOutPortInit(AwOmxVdecPort* mPort, OMX_BOOL bIsSecureVideoFlag);
 OMX_ERRORTYPE AwOmxVdecPortDeinit(AwOmxVdecPort* m_InPort);
 OMX_ERRORTYPE AwOmxVdecPortGetDefinitioin(AwOmxVdecPort* mPort,
                                                    OMX_PARAM_PORTDEFINITIONTYPE *value);
@@ -177,6 +178,9 @@ OMX_ERRORTYPE AwOmxVdecPortFreeBuffer(AwOmxVdecPort* mPort,
 OMX_ERRORTYPE AwOmxVdecPortSetCallbacks(AwOmxVdecPort* mPort,
                                                        OMX_IN  OMX_CALLBACKTYPE* pCallbacks,
                                                        OMX_IN  OMX_PTR pAppData);
+
+OMX_ERRORTYPE AwOmxVdecPortUpdateDefinitioin(AwOmxVdecPort* mPort);
+
 #ifdef __cplusplus
 }
 #endif

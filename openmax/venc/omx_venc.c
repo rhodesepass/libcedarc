@@ -24,7 +24,7 @@
  * =====================================================================================
  */
 #define LOG_TAG "omx_venc"
-#include "log.h"
+#include "cdc_log.h"
 #include <string.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -37,10 +37,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "memoryAdapter.h"
-#include "CdcUtil.h"
+#include "CdcIonUtil.h"
 #include "omx_venc.h"
 #include "omx_venc_adapter.h"
 #include <OMX_IndexExt.h>
+#include "veAdapter.h"
+
 
 #define ION_DEV_NAME                     "/dev/ion"//TODO: android-related!
 #define DEFAULT_BITRATE (1024*1024*2)
@@ -64,94 +66,6 @@ static int64_t GetNowUs()
 
     return (int64_t)tv.tv_sec * 1000000ll + tv.tv_usec;
 }
-
-/* H.263 Supported Levels & profiles */
-
-VIDEO_PROFILE_LEVEL_TYPE SupportedH263ProfileLevels[] = {
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level10},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level20},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level30},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level40},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level45},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level50},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level60},
-  {OMX_VIDEO_H263ProfileBaseline, OMX_VIDEO_H263Level70},
-
-  {-1, -1}
-};
-
-/* AVC Supported Levels & profiles */
-static VIDEO_PROFILE_LEVEL_TYPE SupportedAVCProfileLevels[] = {
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel1},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel1b},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel11},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel12},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel13},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel2},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel21},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel22},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel3},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel31},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel41},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel42},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel5},
-  {OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel51},
-
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel1 },
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel1b},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel11},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel12},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel13},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel2 },
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel21},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel22},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel3 },
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel31},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel32},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel4},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel41},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel42},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel5},
-  {OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel51},
-
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel1},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel1b},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel11},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel12},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel13},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel2 },
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel21},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel22},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel3 },
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel31},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel32},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel4},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel41},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel42},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel5},
-  {OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel51},
-
-  {-1,-1}
-};
-
-/* HEVC Supported Levels & profiles */
-static VIDEO_PROFILE_LEVEL_TYPE SupportedHEVCProfileLevels[] = {
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel1},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel2},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel21},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel3},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel31},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel4},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel41},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel5},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel51},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel52},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel6},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel61},
-  {OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel62},
-
-  {-1,-1}
-};
 
 const char* strThrCmd[] =
 {
@@ -198,6 +112,15 @@ const char* strVencResult[] =
     "enc_result_no_bitstream",
     "enc_result_no_memory"
 };
+
+
+const char* strVencBufferMode[] =
+{
+    "raw_data_in_buffer_mode(not completed yet)",
+    "meta_data_in_buffer_mode",
+    "meta_and_raw_data_in_buffer_mode(not completed yet)"
+};
+
 
 /*
  *     M A C R O S
@@ -402,7 +325,7 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
     impl->m_pAppData             = NULL;
     impl->m_thread_id            = 0;
     impl->m_venc_thread_id       = 0;
-    impl->m_frameCountForCSD       = 0;
+    impl->m_frameCountForCSD     = 0;
     impl->m_framerate            = 30;
     impl->mIsFromCts             = OMX_FALSE;
     impl->mIsFromVideoeditor     = OMX_FALSE;
@@ -417,7 +340,7 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
     CdcMemOpen(impl->memops);
 
     if(impl->bShowFrameSizeFlag)
-	{
+    {
         impl->mFrameCnt = 0;
         impl->mAllFrameSize = 0;
         impl->mTimeStart = 0;
@@ -452,7 +375,7 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
     }
 
     //init the compression format by component name.
-    strncpy((char*)impl->m_cName, pComponentName, OMX_MAX_STRINGNAME_SIZE);
+    memcpy((char*)impl->m_cName, pComponentName, OMX_MAX_STRINGNAME_SIZE);
 
     if (!strncmp((char*)impl->m_cName, "OMX.allwinner.video.encoder.avc", OMX_MAX_STRINGNAME_SIZE))
     {
@@ -519,9 +442,9 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
     impl->m_sInPortDefType.bEnabled                        = OMX_TRUE;
     impl->m_sInPortDefType.bPopulated                      = OMX_FALSE;
     impl->m_sInPortDefType.eDomain                         = OMX_PortDomainVideo;
-    impl->m_sInPortDefType.format.video.nFrameWidth        = 0;//WIDTH_DEFAULT;
-    impl->m_sInPortDefType.format.video.nFrameHeight       = 0;//HEIGHT_DEFAULT;
-    impl->m_sInPortDefType.format.video.nStride            = 0;//WIDTH_DEFAULT;
+    impl->m_sInPortDefType.format.video.nFrameWidth        = WIDTH_DEFAULT;
+    impl->m_sInPortDefType.format.video.nFrameHeight       = HEIGHT_DEFAULT;
+    impl->m_sInPortDefType.format.video.nStride            = WIDTH_DEFAULT;
     impl->m_sInPortDefType.eDir                            = OMX_DirInput;
 
 //for 4k recorder @30fps
@@ -729,8 +652,35 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
 
     // init some param
     impl->m_useAndroidBuffer = OMX_FALSE;
+    #ifdef CONF_OMX_VENC_ZERO_COPY
+    impl->m_useMetaDataInBuffers = OMX_TRUE;
+    #else
     impl->m_useMetaDataInBuffers = OMX_FALSE;
+    #endif
     impl->m_prependSPSPPSToIDRFrames = OMX_FALSE;
+    impl->m_useMetaDataInBufferMode = META_DATA_IN_BUFFER;
+    if(getenv("META_RAW_ZERO_COPY_MODE"))
+    {
+        impl->m_useMetaDataInBuffers = OMX_TRUE;
+
+        impl->m_useMetaDataInBufferMode = META_AND_RAW_DATA_IN_BUFFER;//Not completed totally yet.
+    }
+    if(getenv("META_ZERO_COPY_MODE"))
+    {
+        impl->m_useMetaDataInBuffers = OMX_TRUE;
+        impl->m_useMetaDataInBufferMode = META_DATA_IN_BUFFER;//Buffer contains only OMXPRIVATEBUFFER.
+    }
+    if(getenv("RAW_ZERO_COPY_MODE"))
+    {
+        impl->m_useMetaDataInBuffers = OMX_TRUE;
+        impl->m_useMetaDataInBufferMode = RAW_DATA_IN_BUFFER;//Not completed totally yet.
+    }
+    //Compatible with META_AND_RAW_DATA_IN_BUFFER, RAW_DATA_IN_BUFFER also.
+    //if(getenv("NONE_ZERO_COPY_MODE") || getenv("VENC_NONE_ZERO_COPY_MODE"))
+        //impl->m_useMetaDataInBuffers = OMX_FALSE;
+
+    logd("m_useMetaDataInBufferMode [%s]. m_useMetaDataInBuffers [%d].",
+        strVencBufferMode[impl->m_useMetaDataInBufferMode], impl->m_useMetaDataInBuffers);
 
     memset(&impl->mVideoExtParams, 0, sizeof(OMX_VIDEO_PARAMS_EXTENDED));
     memset(&impl->mVideoSuperFrame, 0, sizeof(OMX_VIDEO_PARAMS_SUPER_FRAME));
@@ -749,6 +699,33 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
     {
         impl->mInputBufInfo[i].nAwBufId= -1;
     }
+     //* get the phy offset
+    int type = VE_OPS_TYPE_NORMAL;
+    VeOpsS* veOps = GetVeOpsS(type);
+    if(veOps == NULL)
+    {
+        loge("get ve ops failed");
+    }
+    else
+    {
+        VeConfig mVeConfig;
+        memset(&mVeConfig, 0, sizeof(VeConfig));
+        mVeConfig.nDecoderFlag = 1;
+
+        void* pVeopsSelf = CdcVeInit(veOps,&mVeConfig);
+        if(pVeopsSelf == NULL)
+        {
+            loge("init ve ops failed");
+            CdcVeRelease(veOps, pVeopsSelf);
+            impl->mPhyOffset = 0x40000000;
+        }
+        else
+        {
+            impl->mPhyOffset = CdcVeGetPhyOffset(veOps, pVeopsSelf);
+            CdcVeRelease(veOps, pVeopsSelf);
+        }
+        logd("** mPhyOffset = %lx",impl->mPhyOffset);
+    }
     updateOmxDebugFlag(impl);
 
     if(impl->bSaveStreamFlag)
@@ -766,7 +743,7 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
     }
     if(impl->bSaveInputDataFlag)
     {
-        impl->mInFile = fopen("/tmp/inputEncData.dat", "wb");
+        impl->mInFile = fopen("/data/camera/inputEncData.dat", "wb");
         if(impl->mInFile == NULL)
         {
             loge("open save input file error, errno=%d.\n",errno);
@@ -774,16 +751,9 @@ static OMX_ERRORTYPE __AwOmxVencInit(OMX_HANDLETYPE pCmp_handle, OMX_STRING pCom
         }
         else
         {
-            logd("open outFile '/tmp/input.dat'\n");
+            logd("open outFile '/data/camera/input.dat'\n");
         }
     }
-     /*TO REMOVE: test for fix qp*/
-     /*
-            logd("************ test for fix qp**************");
-            impl->m_fixQp.bEnable = OMX_TRUE;
-            impl->m_fixQp.nIQp = 25;//pComponentParam->nQpI;
-            impl->m_fixQp.nPQp = 28;//pComponentParam->nQpP;*/
-
 EXIT:
     return eRet;
 }
@@ -874,13 +844,13 @@ OMX_ERRORTYPE __AwOmxVencSendCommand(OMX_IN OMX_HANDLETYPE  pHComp,
             logv(" send_command: OMX_CommandPortEnable");
             eCmdNative = MAIN_THREAD_CMD_RESTART_PORT;
             if (uParam1 == 0x0 || (int)uParam1 == -1)
-			{
-            	impl->m_sInPortDefType.bEnabled = OMX_TRUE;
-            	impl->mInportEnable = OMX_TRUE;
+            {
+                impl->m_sInPortDefType.bEnabled = OMX_TRUE;
+                impl->mInportEnable = OMX_TRUE;
             }
 
             if (uParam1 == 0x1 || (int)uParam1 == -1)
-			{
+            {
                 impl->m_sOutPortDefType.bEnabled = OMX_TRUE;
                 impl->mOutportEnable = OMX_TRUE;
             }
@@ -953,9 +923,9 @@ OMX_ERRORTYPE __AwOmxVencGetParameter(OMX_IN OMX_HANDLETYPE pHComp,
                 logd("InPort definition: width = %d, height = %d",
                     (int)impl->m_sInPortDefType.format.video.nFrameWidth,
                     (int)impl->m_sInPortDefType.format.video.nFrameHeight);
-                logv("def init. populated? InPort %d OutPort %d.",
-                    impl->m_sInPortDefType.bPopulated, impl->m_sOutPortDefType.bPopulated);
-                logv("def init. enable? InPort %d OutPort %d.",
+                logv("OMX_IndexParamPortDefinition. InPort bPopulated [%d] "
+                    "OutPort bPopulated [%d]. InPort bEnabled [%d], OutPort bEnabled [%d].",
+                    impl->m_sInPortDefType.bPopulated, impl->m_sOutPortDefType.bPopulated,
                     impl->m_sInPortDefType.bEnabled, impl->m_sOutPortDefType.bEnabled);
             }
             else if (((OMX_PARAM_PORTDEFINITIONTYPE*)(pParamData))->nPortIndex ==
@@ -1299,19 +1269,16 @@ OMX_ERRORTYPE __AwOmxVencSetParameter(OMX_IN OMX_HANDLETYPE pHComp,
                     pthread_mutex_unlock(&impl->m_inBufMutex);
                 }
                 memcpy(&impl->m_sInPortDefType, pParamData, sizeof(OMX_PARAM_PORTDEFINITIONTYPE));
-                logv("def init. populated? InPort %d OutPort %d.",
-            		impl->m_sInPortDefType.bPopulated, impl->m_sOutPortDefType.bPopulated);
-                logv("def init. enalbe? InPort %d OutPort %d.",
-                    impl->m_sInPortDefType.bEnabled, impl->m_sOutPortDefType.bEnabled);
-                if(impl->m_sInPortDefType.bEnabled != impl->mInportEnable){
+                if(impl->m_sInPortDefType.bEnabled != impl->mInportEnable)
+                {
                     impl->m_sInPortDefType.bEnabled = impl->mInportEnable;
                     logv("reset in port enable flag.");
                 }
-                if(impl->m_sOutPortDefType.bEnabled != impl->mOutportEnable){
+                if(impl->m_sOutPortDefType.bEnabled != impl->mOutportEnable)
+                {
                     impl->m_sOutPortDefType.bEnabled = impl->mOutportEnable;
                     logv("reset out port enable flag.");
                 }
-
                 impl->m_sInPortDefType.format.video.nStride =
                     ALIGN_16B(impl->m_sInPortDefType.format.video.nStride);
                 impl->m_sInPortDefType.nBufferSize =
@@ -1336,10 +1303,6 @@ OMX_ERRORTYPE __AwOmxVencSetParameter(OMX_IN OMX_HANDLETYPE pHComp,
                      (int)impl->m_sInPortDefType.format.video.nStride,
                      (int)impl->m_sInPortDefType.format.video.nFrameWidth,
                      (int)impl->m_sInPortDefType.format.video.nFrameHeight);
-                impl->m_sInPortFormatType.eColorFormat = impl->m_sInPortDefType.format.video.eColorFormat;
-                impl->m_sInPortDefType.format.video.eColorFormat = impl->m_sInPortFormatType.eColorFormat;
-                logd("set video port format 0x%x",
-                    impl->m_sInPortFormatType.eColorFormat);
             }
             else if (((OMX_PARAM_PORTDEFINITIONTYPE *)(pParamData))->nPortIndex ==
                      impl->m_sOutPortDefType.nPortIndex)
@@ -1395,16 +1358,16 @@ OMX_ERRORTYPE __AwOmxVencSetParameter(OMX_IN OMX_HANDLETYPE pHComp,
                 impl->m_sOutPortDefType.nBufferSize = \
                     omx_venc_align(impl->m_sOutPortDefType.nBufferSize, BUF_ALIGN_SIZE);
 
-              //Android set framerate (fps) as xFramerate >> 16 while linux as xFramerate itself.
-                impl->m_framerate = (impl->m_sInPortDefType.format.video.xFramerate/*>>16 */);
+              //Android set framerate (fps) as xFramerate >> 16 while gst as xFramerate itself.
+                impl->m_framerate = getFrameRateFps(impl->m_sInPortDefType.format.video.xFramerate);
                 if(!impl->m_framerate)
                 {
                     logw("frame rate = 0!! reset it as default 30 fps.");
                     impl->m_framerate = 30;
                 }
-                logd("init_output_port: framerate: %ld(>>16) %ld, output width %lu height %lu.",
+                logd("init_output_port: framerate: %ld (fps) %ld, output width %lu height %lu.",
                     impl->m_sInPortDefType.format.video.xFramerate,
-                    impl->m_sInPortDefType.format.video.xFramerate>>16,
+                    getFrameRateFps(impl->m_sInPortDefType.format.video.xFramerate),
                     impl->m_sOutPortDefType.format.video.nFrameWidth,
                     impl->m_sOutPortDefType.format.video.nFrameHeight);
             }
@@ -1415,7 +1378,7 @@ OMX_ERRORTYPE __AwOmxVencSetParameter(OMX_IN OMX_HANDLETYPE pHComp,
 
         case OMX_IndexParamVideoPortFormat:
         {
-            logd(" set_parameter: OMX_IndexParamVideoPortFormat");
+            logv(" set_parameter: OMX_IndexParamVideoPortFormat");
 
             OMX_VIDEO_PARAM_PORTFORMATTYPE * param_portformat_type =
                 (OMX_VIDEO_PARAM_PORTFORMATTYPE *)(pParamData);
@@ -1453,7 +1416,6 @@ OMX_ERRORTYPE __AwOmxVencSetParameter(OMX_IN OMX_HANDLETYPE pHComp,
             {
                 eError = OMX_ErrorBadPortIndex;
             }
-
             break;
         }
 
@@ -1655,29 +1617,6 @@ OMX_ERRORTYPE __AwOmxVencSetParameter(OMX_IN OMX_HANDLETYPE pHComp,
             eError = setDefaultParameter(impl, eParamIndex, pParamData);
         }
     }
-    //TO REMOVE: ************test********
-   //case OMX_IndexParamVideoQuantization:
-   /*{
-       OMX_VIDEO_PARAM_QUANTIZATIONTYPE* pComponentParam =
-           (OMX_VIDEO_PARAM_QUANTIZATIONTYPE*)pParamData;
-       impl->m_fixQp.bEnable = OMX_TRUE;
-       impl->m_fixQp.nIQp = 15;//pComponentParam->nQpI;
-       impl->m_fixQp.nPQp = 35;//pComponentParam->nQpP;
-       logd("set_parameter: VideoQuantization. PortIdx %ld. IQp: %d. PQp: %d.",
-           pComponentParam->nPortIndex, impl->m_fixQp.nIQp, impl->m_fixQp.nPQp);
-   }*/
-   //case OMX_IndexConfigVideoAVCIntraPeriod:
-   /*{
-       OMX_VIDEO_CONFIG_AVCINTRAPERIOD* pComponentParam =
-           (OMX_VIDEO_CONFIG_AVCINTRAPERIOD*)(pParamData);
-       impl->m_enableAvcIntraPeriod = OMX_TRUE;
-        impl->m_avcIntraPeriod.nIDRPeriod = 20;
-        impl->m_avcIntraPeriod.nPFrames = 19;
-       //memcpy(&impl->m_avcIntraPeriod, pComponentParam, sizeof(OMX_VIDEO_CONFIG_AVCINTRAPERIOD));
-       logd("set_parameter: ConfigAVCIntraPeriod. PortIdx %ld. IDRPeriod: %ld. PFrames: %ld.",
-           pComponentParam->nPortIndex,
-           impl->m_avcIntraPeriod.nIDRPeriod, impl->m_avcIntraPeriod.nPFrames);
-   }*/
 
     return eError;
 }
@@ -1765,7 +1704,7 @@ OMX_ERRORTYPE __AwOmxVencSetConfig(OMX_IN OMX_HANDLETYPE pHComp,
                 if (impl->m_state == OMX_StateExecuting && impl->m_encoder)
                 {
                     impl->m_sInPortDefType.format.video.xFramerate = pData->xEncodeFramerate;
-                    impl->m_framerate = (impl->m_sInPortDefType.format.video.xFramerate/*>>16*/);
+                    impl->m_framerate = getFrameRateFps(impl->m_sInPortDefType.format.video.xFramerate);
                     if(!impl->m_framerate)
                     {
                         logw("frame rate = 0!! reset it as default 30 fps.");
@@ -1971,10 +1910,12 @@ static OMX_ERRORTYPE __AwOmxVencAllocateBuffer(OMX_IN    OMX_HANDLETYPE         
 
     if (nPortIndex == impl->m_sInPortDefType.nPortIndex)
     {
+        logv("port_in: nPortIndex=%d", (int)nPortIndex);
         pPortDef = &impl->m_sInPortDefType;
     }
     else
     {
+        logv("port_out: nPortIndex=%d",(int)nPortIndex);
         if (nPortIndex == impl->m_sOutPortDefType.nPortIndex)
         {
             logv("port_out: nPortIndex=%d", (int)nPortIndex);
@@ -2007,7 +1948,7 @@ static OMX_ERRORTYPE __AwOmxVencAllocateBuffer(OMX_IN    OMX_HANDLETYPE         
             impl->m_sInBufList.nAllocSize < pPortDef->nBufferCountActual)
     {
         pPortDef->bPopulated = OMX_FALSE;
-        OMX_LOGI("reset populated flag. buffer count %lu.",
+        logv("reset populated flag. buffer count %lu.",
             pPortDef->nBufferCountActual);
     }
 
@@ -2015,7 +1956,7 @@ static OMX_ERRORTYPE __AwOmxVencAllocateBuffer(OMX_IN    OMX_HANDLETYPE         
         impl->m_sOutBufList.nAllocSize < pPortDef->nBufferCountActual)
     {
         pPortDef->bPopulated = OMX_FALSE;
-        OMX_LOGI("reset populated flag. buffer count %lu.",
+        logv("reset populated flag. buffer count %lu.",
             pPortDef->nBufferCountActual);
     }
 
@@ -2100,6 +2041,7 @@ static OMX_ERRORTYPE __AwOmxVencAllocateBuffer(OMX_IN    OMX_HANDLETYPE         
         if (impl->m_sOutBufList.nAllocSize == pPortDef->nBufferCountActual)
         {
             pPortDef->bPopulated = OMX_TRUE;
+            //omx_sem_up(&impl->m_out_populated_sem);
         }
 
         pthread_mutex_unlock(&impl->m_outBufMutex);
@@ -2203,6 +2145,7 @@ OMX_ERRORTYPE __AwOmxVencFreeBuffer(OMX_IN  OMX_HANDLETYPE        hComponent,
         if (impl->m_sOutBufList.nAllocSize == 0)
         {
             pPortDef->bPopulated = OMX_FALSE;
+            //omx_sem_down(&impl->m_out_populated_sem);
         }
 
         pthread_mutex_unlock(&impl->m_outBufMutex);
@@ -2248,7 +2191,7 @@ OMX_ERRORTYPE __AwOmxVencEmptyThisBuffer(OMX_IN OMX_HANDLETYPE hComponent,
     {
         return OMX_ErrorIncorrectStateOperation;
     }
-	#ifdef SAVE_PICTURE
+
     logv("empty this input buffer, pInBufHd:%p, buf_size=%ld",
         pBufferHdr, pBufferHdr->nFilledLen);
     impl->mDebugInfo.nEmptyBitCount++;
@@ -2259,7 +2202,6 @@ OMX_ERRORTYPE __AwOmxVencEmptyThisBuffer(OMX_IN OMX_HANDLETYPE hComponent,
         if(impl->mDebugInfo.nEmptyBitCount > 1000 * 30)
             impl->mDebugInfo.nEmptyBitCount = 1 * 30;
     }
-	#endif
 
     post_event(impl, eCmdNative, MAIN_THREAD_CMD_EMPTY_BUF, (OMX_PTR)pBufferHdr);
 
@@ -2305,9 +2247,6 @@ OMX_ERRORTYPE __AwOmxVencFillThisBuffer(OMX_IN OMX_HANDLETYPE hComponent,
 
     return OMX_ErrorNone;
 }
-
-
-
 
 static OMX_ERRORTYPE __AwOmxVencSetCallbacks(OMX_IN  OMX_HANDLETYPE hComponent,
             OMX_IN  OMX_CALLBACKTYPE* pCallbacks,
@@ -2974,7 +2913,7 @@ void init_h264_param(AwOmxVenc* impl)
         setSVCSkipCfg(impl);
     }
 
-#if 0 //* do not use this functiontion right now
+#if 0 //* do not use this function right now
     if (impl->m_vencCyclicIntraRefresh.bEnable)
     {
         VideoEncSetParameter(impl->m_encoder, VENC_IndexParamH264CyclicIntraRefresh,
@@ -3099,7 +3038,7 @@ void init_h265_param(AwOmxVenc* impl)
         logd("use setSuperFrameCfg");
     }
 
-#if 0 //* do not use this functiontion right now
+#if 0 //* do not use this function right now
     if (impl->m_vencCyclicIntraRefresh.bEnable)
     {
         VideoEncSetParameter(impl->m_encoder, VENC_IndexParamH264CyclicIntraRefresh,
@@ -3126,15 +3065,15 @@ int openVencDriver(AwOmxVenc* impl)
     }
 
     if (impl->m_vencCodecType == VENC_CODEC_H264)
-	{
+    {
         init_h264_param(impl);
-	}
+    }
     else if(impl->m_vencCodecType == VENC_CODEC_H265)
-	{
+    {
         init_h265_param(impl);
-	}
+    }
     else if (impl->m_vencCodecType == VENC_CODEC_JPEG)
-	{
+    {
         if (impl->m_sOutPutBitRateType.nTargetBitrate != DEFAULT_BITRATE)
         {
             int jpeg_mode=1;
@@ -3188,11 +3127,13 @@ int openVencDriver(AwOmxVenc* impl)
          (int)impl->m_sOutPortDefType.format.video.nFrameHeight,
          (int)impl->m_sInPortDefType.format.video.nStride);
     //tina platform requires this setting!!
-	if(impl->m_sOutPortDefType.format.video.nFrameWidth == 176 && impl->m_sOutPortDefType.format.video.nFrameHeight == 144)
-	{
-		impl->m_sOutPortDefType.format.video.nFrameWidth = impl->m_sInPortDefType.format.video.nFrameWidth;
-		impl->m_sOutPortDefType.format.video.nFrameHeight = impl->m_sInPortDefType.format.video.nFrameHeight;
-	}
+    #ifdef CONF_GST_SETTING
+    if(impl->m_sOutPortDefType.format.video.nFrameWidth == 176 && impl->m_sOutPortDefType.format.video.nFrameHeight == 144)
+    {
+        impl->m_sOutPortDefType.format.video.nFrameWidth = impl->m_sInPortDefType.format.video.nFrameWidth;
+        impl->m_sOutPortDefType.format.video.nFrameHeight = impl->m_sInPortDefType.format.video.nFrameHeight;
+    }
+    #endif
 
     sBaseConfig.nInputWidth= impl->m_sInPortDefType.format.video.nFrameWidth;
     sBaseConfig.nInputHeight = impl->m_sInPortDefType.format.video.nFrameHeight;
@@ -3282,7 +3223,8 @@ int openVencDriver(AwOmxVenc* impl)
         }
     }
 
-    if(impl->bShowFrameSizeFlag){
+    if(impl->bShowFrameSizeFlag)
+    {
         struct timeval cur_time1;
         gettimeofday(&cur_time1, NULL);
         impl->mTimeStart = cur_time1.tv_sec * 1000000LL + cur_time1.tv_usec;
@@ -3639,13 +3581,15 @@ static inline int processThreadCommand(AwOmxVenc* impl, CdcMessage* pMsg)
         // pCmdData contains the port index to be restarted.
         // It is assumed that 0 is input and 1 is output port for this component.
         // The pCmdData value -1 means both input and output ports will be restarted.
-        if (pCmdData == 0x0 || (int)pCmdData == -1){
+        if (pCmdData == 0x0 || (int)pCmdData == -1)
+        {
             impl->m_sInPortDefType.bEnabled = OMX_TRUE;
             impl->mInportEnable = OMX_TRUE;
             logw("x restart in port command.");
-            }
+        }
 
-        if (pCmdData == 0x1 || (int)pCmdData == -1){
+        if (pCmdData == 0x1 || (int)pCmdData == -1)
+        {
             impl->m_sOutPortDefType.bEnabled = OMX_TRUE;
             impl->mOutportEnable = OMX_TRUE;
             logw("x restart out port command.");
@@ -3696,9 +3640,11 @@ static inline int processThreadCommand(AwOmxVenc* impl, CdcMessage* pMsg)
 
             usleep(OMX_TIMEOUT*1000);
         }
-        closeVencDriver(impl);
+        #ifdef CONF_GST_SETTING
+        closeVencDriver(impl);//gstreamer dec and enc, buffer reallocate by reopen venc temporarily.
         openVencDriver(impl);
         logd("********************reopen venc********************");
+        #endif
         if (impl->m_port_setting_match == OMX_FALSE)
             impl->m_port_setting_match = OMX_TRUE;
     }
@@ -3794,7 +3740,7 @@ static inline void showEncodeResult(AwOmxVenc* impl, OMX_S32 result)
         impl->mDebugInfo.nOkRetCount + impl->mDebugInfo.nEmptyBitCount
         + impl->mDebugInfo.nOtherRetCount) >= 100)
     {
-        OMX_LOGI("Encode result: ok: %lu, err %lu, no frame buffer %lu, empty stream %lu...",
+        logv("Encode result: ok: %lu, err %lu, no frame buffer %lu, empty stream %lu...",
             impl->mDebugInfo.nOkRetCount,
             impl->mDebugInfo.nErrCount,
             impl->mDebugInfo.nNoFrameRetCount,
@@ -3938,7 +3884,6 @@ static void dealWithInputBuffer(AwOmxVenc* impl)
                         #endif
 
                          result = AddOneInputBuffer(impl->m_encoder, &impl->m_sInputBuffer);
-
                          if (result!=0)
                          {
                              impl->mInputBufferStep = OMX_VENC_STEP_ADD_BUFFER_TO_ENC;
@@ -4029,8 +3974,8 @@ static void dealWithInputBuffer(AwOmxVenc* impl)
 
 /*
  *  Component Thread
- *    The ComponentThread functiontion is exeuted in a separate pThread and
- *    is used to implement the actual component functiontions.
+ *    The ComponentThread function is exeuted in a separate pThread and
+ *    is used to implement the actual component functions.
  */
  /*****************************************************************************/
 static void* ComponentThread(void* pThreadData)
@@ -4132,9 +4077,9 @@ static void* ComponentThread(void* pThreadData)
                     impl->mOutBufHdr->nFlags &= ~OMX_BUFFERFLAG_CODECCONFIG;
                     impl->mOutBufHdr->nFlags &= ~OMX_BUFFERFLAG_SYNCFRAME;
 
-                    if ((impl->m_vencCodecType == VENC_CODEC_H264
+                    if ( (impl->m_vencCodecType == VENC_CODEC_H264
                         || impl->m_vencCodecType == VENC_CODEC_H265)
-                        && (impl->m_frameCountForCSD % impl->m_vencH264Param.nMaxKeyInterval) == 1
+                        && (impl->m_frameCountForCSD % impl->m_vencH264Param.nMaxKeyInterval == 1)
                         && (impl->m_frameCountForCSD < impl->m_vencH264Param.nMaxKeyInterval * 10))
                     {
                         impl->mOutBufHdr->nTimeStamp = 0; //fixed it later;
@@ -4147,6 +4092,7 @@ static void* ComponentThread(void* pThreadData)
 
                         if(impl->bSaveStreamFlag)
                         {
+
                             if (impl->m_outFile)
                             {
                                 fwrite(impl->mOutBufHdr->pBuffer, 1, impl->mOutBufHdr->nFilledLen, impl->m_outFile);
@@ -4172,8 +4118,7 @@ static void* ComponentThread(void* pThreadData)
                         impl->mOutBufHdr->nOffset = 0;
 
                         if(impl->bShowFrameSizeFlag)
-						{
-
+                        {
                             impl->mFrameCnt++;
                             impl->mAllFrameSize += impl->mOutBufHdr->nFilledLen;
 
@@ -4191,10 +4136,10 @@ static void* ComponentThread(void* pThreadData)
                                          bitrate_real,
                                          impl->m_sOutPortDefType.format.video.nBitrate,
                                          impl->mFrameCnt,
-                                         impl->m_sInPortDefType.format.video.xFramerate/*>>16*/,
+                                         getFrameRateFps(impl->m_sInPortDefType.format.video.xFramerate),
                                          bitrate_real/impl->mFrameCnt,
                                          impl->m_sOutPortDefType.format.video.nBitrate /
-                                             (impl->m_sInPortDefType.format.video.xFramerate/*>>16*/));
+                                         (getFrameRateFps(impl->m_sInPortDefType.format.video.xFramerate)));
                                 }
                                 impl->mTimeStart = now_time;
                                 impl->mFrameCnt = 0;
@@ -4432,7 +4377,7 @@ static void* ComponentVencThread(void* pThreadData)
         if (impl->m_state == OMX_StateExecuting && impl->m_encoder)
         {
             if(impl->bOpenStatisticFlag)
-			{
+            {
                 impl->mTimeUs1 = GetNowUs();
             }
             result = VideoEncodeOneFrame(impl->m_encoder);
@@ -4440,11 +4385,11 @@ static void* ComponentVencThread(void* pThreadData)
             showEncodeResult(impl, result);
 
             if(impl->bOpenStatisticFlag)
-			{
+            {
                 impl->mTimeUs2 = GetNowUs();
-                logv("MicH264Enc, VideoEncodeOneFrame time %ld."\
+                logv("MicH264Enc, VideoEncodeOneFrame time %lld."\
                     " buffer by encoder %ld and by decoder %ld.",
-                    (impl->mTimeUs2-impl->mTimeUs1), impl->m_outBufferCountOwnedByEncoder,
+                    (long long int)(impl->mTimeUs2-impl->mTimeUs1), impl->m_outBufferCountOwnedByEncoder,
                     impl->m_outBufferCountOwnedByRender);
             }
 
@@ -4480,4 +4425,3 @@ static void* ComponentVencThread(void* pThreadData)
 EXIT:
     return (void*)OMX_ErrorNone;
 }
-

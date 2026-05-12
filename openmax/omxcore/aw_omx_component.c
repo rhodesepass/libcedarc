@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "aw_omx_component.h"
-#include "log.h"
+#include "cdc_log.h"
 
 /************************************************************************/
 /*               COMPONENT INTERFACE                                    */
@@ -50,14 +50,11 @@ OMX_ERRORTYPE AwOmxComponentDeinit(OMX_IN OMX_HANDLETYPE pHComp)
     {
         // call the deinit fuction first
         OMX_STATETYPE eState;
-        //pThis->mOmxComp.GetState(pHComp,&eState);
-        //logv("Calling FreeHandle in eState %d \n", eState);
-
-
+        pThis->mOmxComp.GetState(pHComp,&eState);
+        logv("Calling FreeHandle in eState %d \n", eState);
         eReturn = pThis->mOmxComp.ComponentDeInit(pHComp);
         // destroy the component.
-        // This will Caught SIGSEGV
-        //AwOmxComponentDestrory(pHComp);
+        AwOmxComponentDestrory(pHComp);
     }
 
     return eReturn;

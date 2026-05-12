@@ -43,7 +43,8 @@
 
 #define WIDTH_DEFAULT                         176
 #define HEIGHT_DEFAULT                        144
-#define COLOR_FORMAT_DEFAULT                  OMX_COLOR_FormatYVU420Planar
+#define COLOR_FORMAT_DEFAULT                  OMX_COLOR_FormatYVU420Planar//compatable with follwing macro.
+#define PIXEL_FORMAT_SET                      PIXEL_FORMAT_YV12
 
 //This value restricts the submit thread to continue
 #define MAX_INOUT_DIFF_NUM                    16
@@ -74,6 +75,9 @@
 #define OMX_MAX_VIDEO_BUFFER_NUM              32
 
 #define CODEC_SPECIFIC_DATA_LENGTH            20*1024
+
+// buffer number used by deinterlace
+#define DI_BUFFER_NUM_KEEP_IN_OMX (4)
 
 /*
 *  T Y P E S
@@ -110,10 +114,16 @@ typedef enum
 
 typedef enum OutBufferStatus {
     OWNED_BY_NONE     = 0,
-    OWNED_BY_RENDER   = 1,
-    OWNED_BY_DECODER  = 2,
-    OWNED_BY_US       = 3,
+    OWNED_BY_RENDER   = 1,  //*means owned by ACodec.cpp or OMXCodec
+    OWNED_BY_DECODER  = 2,  //*means owned by decoder.cpp
+    OWNED_BY_US       = 3,  //*means owned by omx, such as in case of deinterlace
 }OutBufferStatus;
+
+typedef enum OMX_OUTPUT_MODE{
+    RAW_DATA_IN_BUFFER = 0,
+    META_DATA_IN_BUFFER,
+    META_AND_RAW_DATA_IN_BUFFER
+}OMX_OUTPUT_MODE;
 
 
 /*

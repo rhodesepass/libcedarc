@@ -23,7 +23,7 @@
 #include <string.h>
 
 #define LOG_TAG "omx_thread"
-#include "log.h"
+#include "cdc_log.h"
 
 #define USE_DETACHED 0
 
@@ -257,42 +257,56 @@ static int OmxThread_resume(OmxThread_t *self)
 static int OmxThread_requestExit(OmxThread_t *self)
 {
     int ret = 0;
-
-    if(self->bRunning)
+    if(self)
     {
-        OmxAcquireMutex(self->lock);
-        if(self->bSuspendRequest)
+        if(self->bRunning)
         {
-            self->bSuspendRequest = OMX_FALSE;
-            OmxTryPostSem(self->mSemSuspend);
+            OmxAcquireMutex(self->lock);
+            if(self->bSuspendRequest)
+            {
+                self->bSuspendRequest = OMX_FALSE;
+                OmxTryPostSem(self->mSemSuspend);
+            }
+            self->bExitPending = OMX_TRUE;
+            OmxReleaseMutex(self->lock);
         }
-        self->bExitPending = OMX_TRUE;
-        OmxReleaseMutex(self->lock);
-    }
 #if !USE_DETACHED
-    pthread_join(self->mThread, NULL);
+        pthread_join(self->mThread, NULL);
 #endif
+    }
+    else
+    {
+        ret = -1;
+    }
     return ret;
 }
 
 static int OmxThread_requestExitAndWait(OmxThread_t *self, OMX_S32 timeout)
 {
     int ret = 0;
-    if(self->bRunning)
+    if(self)
     {
-        OmxAcquireMutex(self->lock);
-        self->bExitPending = OMX_TRUE;
-        if(self->bSuspendRequest)
+        if(self->bRunning)
         {
-            self->bSuspendRequest = OMX_FALSE;
-            OmxTryPostSem(self->mSemSuspend);
+            OmxAcquireMutex(self->lock);
+            self->bExitPending = OMX_TRUE;
+            if(self->bSuspendRequest)
+            {
+                self->bSuspendRequest = OMX_FALSE;
+                OmxTryPostSem(self->mSemSuspend);
+            }
+            OmxTimedWaitSem(self->mSemExit, timeout);
+            OmxReleaseMutex(self->lock);
         }
-        OmxTimedWaitSem(self->mSemExit, timeout);
-        OmxReleaseMutex(self->lock);
-    }
 #if !USE_DETACHED
-    pthread_join(self->mThread, NULL);
+        pthread_join(self->mThread, NULL);
 #endif
+    }
+    else
+    {
+        ret = -1;
+    }
+
     return ret;
 }
 

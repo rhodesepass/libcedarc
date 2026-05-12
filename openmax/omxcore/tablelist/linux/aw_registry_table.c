@@ -333,7 +333,6 @@ OmxCoreType core[] =
             "video_encoder.mjpeg"
         }
     },
-
 };
 
 const unsigned int NUM_OF_CORE = sizeof(core) / sizeof(OmxCoreType);

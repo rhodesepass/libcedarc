@@ -12,6 +12,7 @@
 *
 *
 */
+#if (PLATFORM_SURPPORT_SECURE_OS == 1)
 #ifndef SECURE_ALLOC_ENTRY_H
 #define SECURE_ALLOC_ENTRY_H
 
@@ -19,3 +20,5 @@
 struct ScMemOpsS* __GetSecureMemOpsS();
 
 #endif
+#endif
+

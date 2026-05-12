@@ -33,7 +33,10 @@ typedef enum VE_REGISTER_GROUP
     REG_GROUP_RV_DECODER        = 4,
     REG_GROUP_H265_DECODER      = 5,
     REG_GROUP_JPEG_DECODER      = 6,
-    REG_GROUP_AVS_DECODER        = 2
+    REG_GROUP_AVS_DECODER       = 2,
+    REG_GROUP_VP9_DECODER	    = 5,
+    REG_GROUP_AVS2_DECODER      = 5,
+    REG_GROUP_VETOP1            = 7,
 }ve_register_group_e;
 
 
@@ -51,9 +54,13 @@ enum DRAMTYPE
     DDRTYPE_DDR3_16BITS = 4,
     DDRTYPE_DDR3_32BITS = 5,
     DDRTYPE_DDR3_64BITS = 6,
+    DDRTYPE_DDR4_16BITS = 7,
+    DDRTYPE_DDR4_32BITS = 8,
+    DDRTYPE_DDR4_64BITS = 9,
+    DDRTYPE_LPDDR4      = 10,
 
     DDRTYPE_MIN = DDRTYPE_DDR1_16BITS,
-    DDRTYPE_MAX = DDRTYPE_DDR3_64BITS,
+    DDRTYPE_MAX = DDRTYPE_LPDDR4,
 };
 
 enum RESET_VE_MODE
@@ -90,6 +97,9 @@ typedef struct VeConfig
     int nEnableAfbcFlag;
     int nResetVeMode;
     unsigned int nVeFreq;
+    struct ScMemOpsS *memops;
+    int nJustIspFlag;
+    int bNotSetVeFreq;
 }VeConfig;
 
 typedef struct VeOpsS
@@ -128,8 +138,14 @@ typedef struct VeOpsS
     int  (*getIommuAddr)(void* , struct user_iommu_param *);
     int  (*freeIommuAddr)(void* , struct user_iommu_param *);
 
+    void (*flush_cache)(void*, void* , int);
+
     int  (*setProcInfo)(void*, char*, unsigned int, unsigned char);
     int  (*stopProcInfo)(void*, unsigned char);
+
+    int  (*procInfoUpdate)(void*, char*, int, int);
+    int  (*procInfoReset)(void*);
+
 }VeOpsS;
 
 static inline void* CdcVeInit(VeOpsS *veops, VeConfig* pVeConfig)
@@ -258,6 +274,11 @@ static inline int CdcVeFreeIommuAddr(VeOpsS *veops, void *p, struct user_iommu_p
     return veops->freeIommuAddr(p, iommu_buffer);
 }
 
+static inline void CdcVeFlushCache(VeOpsS *veops, void *p, void* startAddr, int size)
+{
+    veops->flush_cache(p, startAddr, size);
+}
+
 static inline int CdcVeSetProcInfo(VeOpsS *veops, void *p, char *proc_info_buf,
                                                     unsigned int buf_len, unsigned char cChannelNum)
 {
@@ -268,8 +289,21 @@ static inline int CdcVeStopProcInfo(VeOpsS *veops, void *p, unsigned char cChann
 {
     return veops->stopProcInfo(p, cChannelNum);
 }
+
+static inline int CdcVeProcInfoUpdate(VeOpsS *veops, void *p,
+                                              char* pData, int size, int bFinishFlag)
+{
+    return veops->procInfoUpdate(p, pData, size, bFinishFlag);
+}
+
+static inline int CdcVeProcInfoReset(VeOpsS *veops, void *p)
+{
+    return veops->procInfoReset(p);
+}
+
 #ifdef __cplusplus
 }
 #endif
 
 #endif
+

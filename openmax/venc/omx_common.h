@@ -40,8 +40,6 @@ typedef enum OMX_VENC_COMMANDTYPE
     OMX_Venc_Cmd_ChangeColorFormat,
     OMX_Venc_Cmd_RequestIDRFrame,
     OMX_Venc_Cmd_ChangeFramerate,
-    OMX_Venc_Cmd_SetAvcIntraPeriod,
-    OMX_Venc_Cmd_SetFixQP,
 } OMX_VENC_COMMANDTYPE;
 typedef enum ThrCmdType
 {

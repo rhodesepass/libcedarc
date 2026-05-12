@@ -77,3 +77,4 @@ CDX_INTERFACE int DecoderListEmpty(const struct DecoderListS *list)
     return (list->head == (struct DecoderListNodeS *)list)
            && (list->tail == (struct DecoderListNodeS *)list);
 }
+

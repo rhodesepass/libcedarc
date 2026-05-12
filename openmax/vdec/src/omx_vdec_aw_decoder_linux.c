@@ -17,7 +17,7 @@
  */
 
 #define LOG_TAG "omx_vdec_aw"
-#include "log.h"
+#include "cdc_log.h"
 #include "omx_vdec_decoder.h"
 #include "vdecoder.h"
 #include "omx_vdec_port.h"
@@ -29,11 +29,15 @@
 #include "memoryAdapter.h"
 #include "veAdapter.h"
 #include "veInterface.h"
-#include "CdcUtil.h"
+#include "CdcIonUtil.h"
 #include "omx_mutex.h"
 #include "omx_sem.h"
+#include "omxMM.h"
+#include "cdc_config.h"
+//#include <ion/ion.h>
 
 #define USE_ALIGN_SIZE 1
+
 
 typedef struct TranBufferInfo
 {
@@ -42,6 +46,17 @@ typedef struct TranBufferInfo
     int  nHeight;
 }TranBufferInfo;
 
+typedef struct OMXOutputBufferInfoA {
+    OMX_BUFFERHEADERTYPE* pHeadBufInfo;
+    char*                 pBufPhyAddr;
+    char*                 pBufVirAddr;
+    VideoPicture*         pVideoPicture;
+    OutBufferStatus       mStatus;
+    OMX_BOOL              mUseDecoderBufferToSetEosFlag;
+    int                   nVirAddrSize;
+    int                   nBufFd;
+ }OMXOutputBufferInfoA;
+
 typedef struct OmxAwDecoderContext
 {
     OmxDecoder             base;
@@ -49,13 +64,26 @@ typedef struct OmxAwDecoderContext
     VideoStreamInfo        mStreamInfo;
     VConfig                mVideoConfig;
     OMX_S32                mGpuAlignStride;
-    struct ScMemOpsS*      decMemOps;
+    #ifdef CONF_OMX_ENABLE_EXTERN_MEM
+    struct SunxiMemOpsS *decMemOps;
+    #else
+    struct ScMemOpsS *decMemOps;
+    #endif
+    int                    mIonFd;
 
     OMX_CONFIG_RECTTYPE    mVideoRect; //* for display crop
     OMX_U32                mCodecSpecificDataLen;
     OMX_U8                 mCodecSpecificData[CODEC_SPECIFIC_DATA_LENGTH];
+    OMXOutputBufferInfoA   mOutputBufferInfoArr[OMX_MAX_VIDEO_BUFFER_NUM];
     DecoderCallback        callback;
     void*                  pUserData;
+    OMX_U32                mSetToDecoderBufferNum;
+    OMX_U32                mNeedReSetToDecoderBufferNum;
+    OMX_U32                mOutBufferNumDecoderNeed;
+    OMX_S32                mExtraOutBufferNum;
+    OMX_BOOL               bHadGetVideoFbmBufInfoFlag;
+    OMX_BOOL               bFlushFlag;
+    OMX_U32                nExtendFlag;
 
     OMX_BOOL               bInputEosFlag;
     OMX_BOOL               bIsFirstGetOffset;
@@ -71,9 +99,49 @@ typedef struct OmxAwDecoderContext
     VideoPicture*          pPicture;
 
     OMX_BOOL               bUseZeroCopyBuffer;
-
+    OMX_U32                nPhyOffset;
+    OMX_U32                mPicNum;
+    OMX_U32                mUseMetaDataOutBuffers;
+    OMX_U32                nOffset;
+    OMX_U32                nFdOffset;
 
 }OmxAwDecoderContext;
+
+//#if(ENABLE_SAVE_PICTURE)
+static void savePictureForDebug(OmxAwDecoderContext *pCtx,VideoPicture* pVideoPicture)
+{
+    pCtx->mPicNum++;
+    if(pCtx->mPicNum <= 300 && pCtx->mPicNum >=250)
+    {
+        char  path[1024] = {0};
+        FILE* fpStream   = NULL;
+        int   len = 0;
+        OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+        int   width = outDef->format.video.nFrameWidth;
+        int   height = outDef->format.video.nFrameHeight;
+        logd("save picture: w[%d],h[%d],pVirBuf[%p]",
+              width, height, pVideoPicture->pData0);
+
+        sprintf (path,"/data/camera/pic%d.dat",(int)pCtx->mPicNum);
+        fpStream = fopen(path, "wb");
+        if(pVideoPicture->bEnableAfbcFlag)
+            len = pVideoPicture->nAfbcSize;
+        else
+            len  = (width*height)*3/2;
+        if(fpStream != NULL)
+        {
+            fwrite(pVideoPicture->pData0,1,len, fpStream);
+            fclose(fpStream);
+        }
+        else
+        {
+            logd("++the fpStream is null when save picture");
+        }
+    }
+
+    return;
+}
+//#endif
 
 static OMX_U32 liGetStreamFormat(OMX_VIDEO_CODINGTYPE videoCoding)
 {
@@ -84,7 +152,7 @@ static OMX_U32 liGetStreamFormat(OMX_VIDEO_CODINGTYPE videoCoding)
         case OMX_VIDEO_CodingMPEG1:
             return VIDEO_CODEC_FORMAT_MPEG1;//mpeg1
         case OMX_VIDEO_CodingMPEG2:
-            return OMX_VIDEO_CodingMPEG2;//mpeg2
+            return VIDEO_CODEC_FORMAT_MPEG2;//mpeg2
         case OMX_VIDEO_CodingMPEG4:
             return VIDEO_CODEC_FORMAT_XVID;//xvid-mpeg4
         case OMX_VIDEO_CodingMSMPEG4V1:
@@ -127,7 +195,7 @@ static OMX_U32 liGetStreamFormat(OMX_VIDEO_CODINGTYPE videoCoding)
             return VIDEO_CODEC_FORMAT_H265;//h265-hevc
         default:
         {
-            OMX_LOGE("unsupported OMX this format:%d", videoCoding);
+            loge("unsupported OMX this format:%d", videoCoding);
             break;
         }
     }
@@ -144,13 +212,418 @@ void liGetStremInfo(OmxAwDecoderContext *pCtx)
     pCtx->mStreamInfo.nHeight = inDef->format.video.nFrameHeight;
 }
 
+static int liGetVideoFbmBufInfo(OmxAwDecoderContext *pCtx)
+{
+    OmxAcquireMutex(pCtx->awMutexHandler);
+    FbmBufInfo* pFbmBufInfo =  GetVideoFbmBufInfo(pCtx->m_decoder);
+    OmxReleaseMutex(pCtx->awMutexHandler);
+
+    if(pFbmBufInfo != NULL)
+    {
+        logd("video buffer info: nWidth[%d],nHeight[%d],"
+            "nBufferCount[%d],ePixelFormat[%d]",
+              pFbmBufInfo->nBufWidth,pFbmBufInfo->nBufHeight,
+              pFbmBufInfo->nBufNum,pFbmBufInfo->ePixelFormat);
+        logd("video buffer info: nAlignValue[%d],"
+             "bProgressiveFlag[%d],bIsSoftDecoderFlag[%d]",
+              pFbmBufInfo->nAlignValue,pFbmBufInfo->bProgressiveFlag,
+              pFbmBufInfo->bIsSoftDecoderFlag);
+
+        if(pFbmBufInfo->nBufNum > (OMX_MAX_VIDEO_BUFFER_NUM - 2))
+            pFbmBufInfo->nBufNum = OMX_MAX_VIDEO_BUFFER_NUM - 2;
+
+        pCtx->mOutBufferNumDecoderNeed  = pFbmBufInfo->nBufNum;
+
+        OMX_U32 nCurExtendFlag = 0;
+
+        #ifdef CONF_SURPPORT_METADATA_BUFFER
+        if(pFbmBufInfo->b10bitVideoFlag == 1)
+            nCurExtendFlag |= AW_VIDEO_10BIT_FLAG;
+
+        if(pFbmBufInfo->bAfbcModeFlag == 1)
+            nCurExtendFlag |= AW_VIDEO_AFBC_FLAG;
+
+        if(pFbmBufInfo->bHdrVideoFlag == 1)
+            nCurExtendFlag |= AW_VIDEO_HDR_FLAG;
+        #endif
+
+        logd("**** nExtendFlag = %lx", nCurExtendFlag);
+        OMX_PARAM_PORTDEFINITIONTYPE* inDef  = getPortDef(pCtx->pInPort);
+        OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+
+        OMX_BOOL bBufferNumMatchFlag = OMX_FALSE;
+        //* if init-buffer-num is equal to or more than real-buffer-num,
+        //* not callback the event "OMX_EventPortSettingsChanged" to avoid remalloc buffer
+        //* which cost some time
+        if(outDef->nBufferCountActual >= (OMX_U32)pFbmBufInfo->nBufNum)
+            bBufferNumMatchFlag = OMX_TRUE;
+        logd("*** bBufferNumMatchFlag = %d",bBufferNumMatchFlag);
+        OMX_U32 nInitWidht  =  outDef->format.video.nFrameWidth;
+        OMX_U32 nInitHeight =  outDef->format.video.nFrameHeight;
+        if(bBufferNumMatchFlag
+            && nInitWidht  == (OMX_U32)pFbmBufInfo->nBufWidth
+            && nInitHeight == (OMX_U32)pFbmBufInfo->nBufHeight
+            && nCurExtendFlag == pCtx->nExtendFlag)
+        {
+            logd("buffer match!!!!");
+            return 0;
+        }
+        logd("************** port setting change ************");
+        logd("****  buffer num: %lu, %d; w&h: %lu, %lu, %d, %d",
+              outDef->nBufferCountActual,
+              pFbmBufInfo->nBufNum,
+              nInitWidht, nInitHeight,
+              pFbmBufInfo->nBufWidth,
+              pFbmBufInfo->nBufHeight);
+
+        if(inDef->format.video.nFrameWidth   == WIDTH_DEFAULT ||
+            inDef->format.video.nFrameHeight == HEIGHT_DEFAULT)
+        {
+            inDef->format.video.nFrameWidth  = pFbmBufInfo->nBufWidth;
+            inDef->format.video.nFrameHeight = pFbmBufInfo->nBufHeight;
+        }
+
+        //*ACodec will add the mExtraOutBufferNum to nBufferCountActual,
+        //*so we decrease it here
+        //*if here not - pCtx->mExtraOutBufferNum, it will keep in omx
+
+        OMX_U32 num = pFbmBufInfo->nBufNum/* - pCtx->mExtraOutBufferNum*/;
+        outDef->nBufferCountMin    = num;
+        outDef->nBufferCountActual = num;
+        outDef->format.video.nFrameWidth  = pFbmBufInfo->nBufWidth;
+        outDef->format.video.nFrameHeight = pFbmBufInfo->nBufHeight;
+        outDef->nBufferSize = pFbmBufInfo->nBufWidth*pFbmBufInfo->nBufHeight*3/2;
+        pCtx->nExtendFlag = nCurExtendFlag;
+
+        pCtx->mVideoRect.nLeft   = pFbmBufInfo->nLeftOffset;
+        pCtx->mVideoRect.nTop    = pFbmBufInfo->nTopOffset;
+        pCtx->mVideoRect.nWidth  = \
+                        pFbmBufInfo->nRightOffset - pFbmBufInfo->nLeftOffset;
+        pCtx->mVideoRect.nHeight = \
+                        pFbmBufInfo->nBottomOffset - pFbmBufInfo->nTopOffset;
+        pCtx->callback(pCtx->pUserData, AW_OMX_CB_NOTIFY_RECT, &(pCtx->mVideoRect));
+        pCtx->callback(pCtx->pUserData, AW_OMX_CB_PORT_CHANGE, NULL);
+    }
+    else
+    {
+        logv("pFbmBufInfo = NULL, m_decoder(%p)", pCtx->m_decoder);
+        return -1;
+    }
+
+    return 0;
+}
+
+static OMX_BOOL isToInitBuffer(OmxAwDecoderContext *pCtx,
+                                 OMX_BUFFERHEADERTYPE* pOutBufHdr,
+                                 OMX_U32* index)
+{
+    OMX_U32 i;
+    OMX_BOOL ret = OMX_TRUE;
+    for(i=0; i< OMX_MAX_VIDEO_BUFFER_NUM; i++)
+    {
+        OMX_BUFFERHEADERTYPE* tmpBufHdr = \
+            pCtx->mOutputBufferInfoArr[i].pHeadBufInfo;
+        if(pOutBufHdr == tmpBufHdr)
+        {
+            ret = OMX_FALSE;
+            break;
+        }
+        if(tmpBufHdr == NULL)
+        {
+            break;
+        }
+    }
+    //if i>= OMX_MAX_VIDEO_BUFFER_NUM ,
+    //something is wrong or the OMX_MAX_VIDEO_BUFFER_NUM is not enough
+    *index = i;
+    return ret;
+}
+static int initBufferInfo(OmxAwDecoderContext *pCtx,
+                                        OMX_BUFFERHEADERTYPE*   pOutBufHdr,
+                                        int *nBufFd)
+{
+    OMX_U32 i;
+    char* nPhyAddress = NULL;
+    char* nVirAddress = NULL;
+    for(i = 0;i<getPortAllocSize(pCtx->pOutPort);i++)
+    {
+        if(pCtx->mOutputBufferInfoArr[i].pHeadBufInfo == NULL)
+            break;
+    }
+    if(pCtx->mUseMetaDataOutBuffers == META_DATA_IN_BUFFER)
+    {
+    	OmxPrivateBuffer sOmxOutPrivateBuffer;
+    	memcpy(&sOmxOutPrivateBuffer, pOutBufHdr->pBuffer, sizeof(OmxPrivateBuffer));
+    	nVirAddress = (char*)OMX_MemGetVirtualAddrByHandle(pCtx->decMemOps,
+            sOmxOutPrivateBuffer.nShareBufFd);
+	*nBufFd = sOmxOutPrivateBuffer.nShareBufFd;
+    }
+    else if(pCtx->mUseMetaDataOutBuffers == META_AND_RAW_DATA_IN_BUFFER)
+    {
+        OmxPrivateBuffer sOmxOutPrivateBuffer;
+        memcpy(&sOmxOutPrivateBuffer.nShareBufFd, pOutBufHdr->pBuffer+pCtx->nFdOffset, sizeof(int));
+        logv("share buf fd: %d.", sOmxOutPrivateBuffer.nShareBufFd);
+        nVirAddress = (char*)OMX_MemGetVirtualAddrByHandle(pCtx->decMemOps,
+            sOmxOutPrivateBuffer.nShareBufFd);
+        *nBufFd = sOmxOutPrivateBuffer.nShareBufFd;
+    }
+    else
+    {
+        nVirAddress = (char*)pOutBufHdr->pBuffer;
+        *nBufFd = -1;
+    }
+
+    nPhyAddress = (char*)OMX_MemGetPhysicAddress(pCtx->decMemOps, nVirAddress) - pCtx->nPhyOffset;
+
+    logd("Mode [%ld], nVirAddress [%p], pOutBufHdr [%p], nPhyAddress [%p].",
+        pCtx->mUseMetaDataOutBuffers, nVirAddress, pOutBufHdr, nPhyAddress);
+    pCtx->mOutputBufferInfoArr[i].nVirAddrSize = pOutBufHdr->nAllocLen;
+    pCtx->mOutputBufferInfoArr[i].nBufFd   = *nBufFd;
+    pCtx->mOutputBufferInfoArr[i].pBufVirAddr = nVirAddress;
+    pCtx->mOutputBufferInfoArr[i].pBufPhyAddr  = (char*)nPhyAddress;
+    pCtx->mOutputBufferInfoArr[i].pHeadBufInfo = pOutBufHdr;
+    return 0;
+}
+
+static int requestOutputBuffer(OmxAwDecoderContext *pCtx,
+                                    VideoPicture* pPicBufInfo,
+                                    OMX_BUFFERHEADERTYPE*   pOutBufHdr,
+                                    OMX_BOOL bInitBufferFlag)
+{
+    OMX_U32 i;
+    int mYsize;
+    int nBufFd;
+    int ret = 0;
+    if(pOutBufHdr == NULL)
+    {
+        loge(" the pOutBufHdr is null when request OutPut Buffer");
+        return -1;
+    }
+
+    //* init the buffer
+
+    if(bInitBufferFlag)
+    {
+        ret = initBufferInfo(pCtx, pOutBufHdr, &nBufFd);
+        if(ret == -1)
+            return ret;
+    }
+    OMX_U32 num = getPortAllocSize(pCtx->pOutPort);
+    for(i = 0;i<num ;i++)
+    {
+        if(pCtx->mOutputBufferInfoArr[i].pHeadBufInfo == pOutBufHdr)
+            break;
+    }
+
+    OMX_ASSERT(i!=num);
+
+    OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+
+    //* set the buffer address
+    mYsize = outDef->format.video.nFrameWidth * outDef->format.video.nFrameHeight;
+    pPicBufInfo->pData0      = pCtx->mOutputBufferInfoArr[i].pBufVirAddr;
+    pPicBufInfo->pData1      = pPicBufInfo->pData0 + mYsize;
+    pPicBufInfo->phyYBufAddr = \
+        (uintptr_t)pCtx->mOutputBufferInfoArr[i].pBufPhyAddr;
+    pPicBufInfo->phyCBufAddr = pPicBufInfo->phyYBufAddr + mYsize;
+    pPicBufInfo->nBufId      = i;
+    pPicBufInfo->nBufFd      =  pCtx->mOutputBufferInfoArr[i].nBufFd;
+    pPicBufInfo->nWidth      =  outDef->format.video.nFrameWidth;
+    pPicBufInfo->nHeight     =  outDef->format.video.nFrameHeight;
+    pPicBufInfo->nLineStride =  outDef->format.video.nFrameWidth;
+    pCtx->mOutputBufferInfoArr[i].mStatus = OWNED_BY_DECODER;
+
+    return 0;
+}
+
+#if ENABLE_SHOW_BUFINFO_STATUS
+static void showBufferInfoArrStatus(OmxAwDecoderContext *pCtx)
+{
+    int i;
+    logd("***********show status begin*********");
+    for(i = 0; i < OMX_MAX_VIDEO_BUFFER_NUM; i++)
+    {
+        if(pCtx->mOutputBufferInfoArr[i].mStatus == OWNED_BY_NONE)
+        {
+            logd("i:%d~%d,pHeadBufInfo:      0x0, pic:       0x0, "
+                 "status: OWNED_BY_NONE",
+                i, OMX_MAX_VIDEO_BUFFER_NUM - 1);
+            break;
+        }
+        logd("i:%2d, pHeadBufInfo:%10p, pic:%10p, status: %s, phyYBufAddr: %lx",
+            i,
+            pCtx->mOutputBufferInfoArr[i].pHeadBufInfo,
+            pCtx->mOutputBufferInfoArr[i].pVideoPicture,
+            statusToString(pCtx->mOutputBufferInfoArr[i].mStatus),
+            (uintptr_t)pCtx->mOutputBufferInfoArr[i].pBufPhyAddr);
+    }
+    logd("***********show status end***********");
+}
+#endif
+
+static int returnInitBuffer(OmxAwDecoderContext *pCtx,
+                            OMX_BUFFERHEADERTYPE* pOutBufHdr,
+                            OMX_U32 index)
+{
+    int mRet = -1;
+    VideoPicture mVideoPicture;
+    VideoPicture* pVideoPicture = NULL;
+    memset(&mVideoPicture, 0, sizeof(VideoPicture));
+    if(pCtx->mSetToDecoderBufferNum >= pCtx->mOutBufferNumDecoderNeed)
+    {
+        pCtx->mOutputBufferInfoArr[index].pHeadBufInfo = pOutBufHdr;
+        pCtx->mOutputBufferInfoArr[index].mStatus      = OWNED_BY_US;
+#if ENABLE_SHOW_BUFINFO_STATUS
+        showBufferInfoArrStatus(pCtx);
+#endif
+        return 0;
+    }
+    else
+    {
+        mRet = requestOutputBuffer(pCtx, &mVideoPicture, pOutBufHdr, OMX_TRUE);
+        if(mRet == 0)
+        {
+            pCtx->mSetToDecoderBufferNum++;
+            if(pCtx->mNeedReSetToDecoderBufferNum > 0)
+            {
+                if(RequestReleasePicture(pCtx->m_decoder) != NULL)
+                {
+                    pCtx->mNeedReSetToDecoderBufferNum--;
+                    pVideoPicture = ReturnReleasePicture(pCtx->m_decoder,
+                                                        &mVideoPicture, 0);
+                }
+                else
+                {
+                    logw("** can not reqeust release picture");
+                    return -1;
+                }
+            }
+            else
+            {
+                pVideoPicture = SetVideoFbmBufAddress(pCtx->m_decoder,
+                                                      &mVideoPicture, 0);
+                logd("*** call SetVideoFbmBufAddress: pVideoPicture(%p)",
+                     pVideoPicture);
+            }
+            OmxTryPostSem(pCtx->mSemOutBuffer);
+            pCtx->mOutputBufferInfoArr[mVideoPicture.nBufId].pVideoPicture = pVideoPicture;
+
+#if ENABLE_SHOW_BUFINFO_STATUS
+            showBufferInfoArrStatus(pCtx);
+#endif
+            return 0;
+        }
+        else
+            return mRet;
+    }
+}
+
+static int returnArrangedBuffer(OmxAwDecoderContext *pCtx,
+                                OMX_BUFFERHEADERTYPE* pOutBufHdr,
+                                OMX_U32 index)
+{
+    int mRet = -1;
+    VideoPicture mVideoPicture;
+    VideoPicture* pVideoPicture = NULL;
+    memset(&mVideoPicture, 0, sizeof(VideoPicture));
+
+    mRet = requestOutputBuffer(pCtx, &mVideoPicture, pOutBufHdr, OMX_FALSE);
+    if(mRet == 0)
+    {
+        //* we should not return to decoder again if it had been used to set eos to render
+        if(pCtx->mOutputBufferInfoArr[index].mUseDecoderBufferToSetEosFlag)
+        {
+            pCtx->mOutputBufferInfoArr[index].mUseDecoderBufferToSetEosFlag = OMX_FALSE;
+            return 0;
+        }
+        pVideoPicture = pCtx->mOutputBufferInfoArr[index].pVideoPicture;
+        ReturnPicture(pCtx->m_decoder, pVideoPicture);
+        OmxTryPostSem(pCtx->mSemOutBuffer);
+        return 0;
+    }
+    else
+        return mRet;
+ }
+
+static int returnBufferToDecdoer(OmxAwDecoderContext *pCtx)
+{
+    OMX_U32 index = 0xff;
+    OMX_BUFFERHEADERTYPE*  pOutBufHdr = NULL;
+    pOutBufHdr = doRequestPortBuffer(pCtx->pOutPort);
+    if(pOutBufHdr != NULL)
+    {
+        if(isToInitBuffer(pCtx, pOutBufHdr, &index))
+        {
+            return returnInitBuffer(pCtx, pOutBufHdr, index);
+        }
+        else
+        {
+            return returnArrangedBuffer(pCtx, pOutBufHdr, index);
+        }
+    }
+    else
+        return -1;
+}
+
+static void freeOutputBufferInfoArr(OmxAwDecoderContext *pCtx)
+{
+    memset(&pCtx->mOutputBufferInfoArr, 0,
+             sizeof(OMXOutputBufferInfoA)*OMX_MAX_VIDEO_BUFFER_NUM);
+}
+
+static void standbyOutBufferArr(OmxAwDecoderContext *pCtx)
+{
+    int i;
+    OMX_BOOL        out_buffer_flag   = OMX_FALSE;
+
+    for(i = 0; i < OMX_MAX_VIDEO_BUFFER_NUM; i++)
+    {
+        OutBufferStatus out_buffer_status = pCtx->mOutputBufferInfoArr[i].mStatus;
+        out_buffer_flag = \
+            pCtx->mOutputBufferInfoArr[i].mUseDecoderBufferToSetEosFlag;
+        if(out_buffer_status == OWNED_BY_DECODER)
+        {
+            logd("fillBufferDone: i[%d],pHeadBufInfo[%p],mStatus[%s]",
+                 i,
+                 pCtx->mOutputBufferInfoArr[i].pHeadBufInfo,
+                 statusToString(out_buffer_status));
+
+            pCtx->callback(pCtx->pUserData, AW_OMX_CB_FILL_BUFFER_DONE,
+                            pCtx->mOutputBufferInfoArr[i].pHeadBufInfo);
+
+            pCtx->mOutputBufferInfoArr[i].mStatus = OWNED_BY_RENDER;
+        }
+        else if(out_buffer_status == OWNED_BY_RENDER
+                && !out_buffer_flag && pCtx->bFlushFlag)
+        {
+            if(pCtx->mOutputBufferInfoArr[i].pVideoPicture != NULL)
+            {
+
+                logw("** return pic when flush,i[%d],pPic[%p]",
+                     i,pCtx->mOutputBufferInfoArr[i].pVideoPicture);
+                ReturnPicture(pCtx->m_decoder,
+                              pCtx->mOutputBufferInfoArr[i].pVideoPicture);
+                OmxTryPostSem(pCtx->mSemOutBuffer);
+            }
+        }
+        else if(out_buffer_status == OWNED_BY_US)
+        {
+            logd("** fillbufferDone owned_by_us, i[%d]", i);
+            pCtx->callback(pCtx->pUserData, AW_OMX_CB_FILL_BUFFER_DONE,
+                            pCtx->mOutputBufferInfoArr[i].pHeadBufInfo);
+        }
+    }
+
+    freeOutputBufferInfoArr(pCtx);
+}
+
 static int liDealWithInitData(OmxAwDecoderContext *pCtx)
 {
     OMX_BUFFERHEADERTYPE* pInBufHdr = doRequestPortBuffer(pCtx->pInPort);
 
     if(pInBufHdr == NULL)
     {
-        OMX_LOGD("fatal error! pInBufHdr is NULL, check code!");
+        logd("fatal error! pInBufHdr is NULL, check code!");
         return -1;
     }
 
@@ -169,7 +642,7 @@ static int liDealWithInitData(OmxAwDecoderContext *pCtx)
     }
     else
     {
-        OMX_LOGD("++++++++++++++++pCtx->mCodecSpecificDataLen[%d]",(int)pCtx->mCodecSpecificDataLen);
+        logd("++++++++++++++++pCtx->mCodecSpecificDataLen[%d]",(int)pCtx->mCodecSpecificDataLen);
         if(pCtx->mCodecSpecificDataLen > 0)
         {
             if(pCtx->mStreamInfo.pCodecSpecificData)
@@ -204,7 +677,7 @@ static int liCheckResolutionChange(OmxAwDecoderContext *pCtx, VideoPicture* pict
         pCtx->mVideoRect.nTop    = picture->nTopOffset;
         pCtx->mVideoRect.nWidth  = picture->nRightOffset - picture->nLeftOffset;
         pCtx->mVideoRect.nHeight = picture->nBottomOffset - picture->nTopOffset;
-        OMX_LOGD("gqy********l:%ld, t:%ld, w:%ld, h:%ld",
+        logd("gqy********l:%ld, t:%ld, w:%ld, h:%ld",
             pCtx->mVideoRect.nLeft,
             pCtx->mVideoRect.nTop,
             pCtx->mVideoRect.nWidth,
@@ -265,27 +738,7 @@ static int liCheckResolutionChange(OmxAwDecoderContext *pCtx, VideoPicture* pict
     }
     return -1;
 }
-
-
-static void AlignCopyYV12(unsigned char* dstPtr,
-                                                 unsigned char* srcPtr,
-                                                 int w, int h)
-{
-    int yPlaneSz = w*h;
-    int uvPlaneSz = yPlaneSz/4;
-    //copy y
-    memcpy(dstPtr, srcPtr, yPlaneSz);
-
-    //copy v
-    unsigned char* uSrcPtr = srcPtr + yPlaneSz;
-    unsigned char* uDstPtr = dstPtr + yPlaneSz;
-    memcpy(uDstPtr, uSrcPtr, uvPlaneSz);
-
-    //*copy u
-    unsigned char* vSrcPtr = srcPtr  + yPlaneSz*5/4;
-    unsigned char* vDstPtr = uDstPtr + uvPlaneSz;
-    memcpy(vDstPtr, vSrcPtr, uvPlaneSz);
-}
+/*
 static void AlignTransformYV12ToYUV420(unsigned char* dstPtr,
                                                  unsigned char* srcPtr,
                                                  int w, int h)
@@ -300,14 +753,50 @@ static void AlignTransformYV12ToYUV420(unsigned char* dstPtr,
     unsigned char* uDstPtr = dstPtr + yPlaneSz;
     memcpy(uDstPtr, uSrcPtr, uvPlaneSz);
 
-    //*copy v
+    //copy v
     unsigned char* vSrcPtr = srcPtr  + yPlaneSz;
+    unsigned char* vDstPtr = uDstPtr + uvPlaneSz;
+    memcpy(vDstPtr, vSrcPtr, uvPlaneSz);
+}*/
+
+//nFlag, 1: transfrom yv12 to yuv420. 0:just copy y/u/v plane.
+static void AlignTransformYUVPlane(unsigned char* dstPtr,
+                                                 unsigned char* srcPtr,
+                                                 int w, int h, int nFlag)
+{
+    int ratio1;
+    int ratio2;
+    //* if nFlag not 1, just copy y/u/v plane. if 1, it means transform yv12 to yuv420.
+    if(nFlag == 1)
+    {
+        ratio1 = 125;
+        ratio2 = 100;
+    }
+    else
+    {
+        ratio1 = 100;
+        ratio2 = 125;
+    }
+
+    int yPlaneSz = w*h;
+    int uvPlaneSz = yPlaneSz/4;
+    //copy y
+    memcpy(dstPtr, srcPtr, yPlaneSz);
+
+    //copy the next plane
+    unsigned char* uSrcPtr = srcPtr + yPlaneSz*ratio1/100;
+    unsigned char* uDstPtr = dstPtr + yPlaneSz;
+    memcpy(uDstPtr, uSrcPtr, uvPlaneSz);
+
+    //*copy the third plane
+    unsigned char* vSrcPtr = srcPtr  + yPlaneSz*ratio2/100;
     unsigned char* vDstPtr = uDstPtr + uvPlaneSz;
     memcpy(vDstPtr, vSrcPtr, uvPlaneSz);
 }
 
-static void TransformYV12ToYUV420(VideoPicture* pPicture,
-                                  TranBufferInfo* pTranBufferInfo)
+//nFlag, 1: transfrom yv12 to yuv420. 0:just copy y/u/v plane.
+static void TransformYUVPlane(VideoPicture* pPicture,
+                                  TranBufferInfo* pTranBufferInfo, int nFlag)
 {
     int i;
     int nPicRealWidth;
@@ -320,11 +809,25 @@ static void TransformYV12ToYUV420(VideoPicture* pPicture,
     int nCopyDataHeight;
     unsigned char* dstPtr;
     unsigned char* srcPtr;
+    int ratio1;
+    int ratio2;
     dstPtr      = (unsigned char*)pTranBufferInfo->pAddr;
     srcPtr      = (unsigned char*)pPicture->pData0;
 
     nPicRealWidth  = pPicture->nRightOffset  - pPicture->nLeftOffset;
     nPicRealHeight = pPicture->nBottomOffset - pPicture->nTopOffset;
+
+    //* if nFlag not 1, just copy y/u/v plane. if 1, it means transform yv12 to yuv420.
+    if(nFlag == 1)
+    {
+        ratio1 = 125;
+        ratio2 = 100;
+    }
+    else
+    {
+        ratio1 = 100;
+        ratio2 = 125;
+    }
 
     //* if the uOffset is not right, we should not use them to compute width and height
     if(nPicRealWidth <= 0 || nPicRealHeight <= 0)
@@ -362,7 +865,7 @@ static void TransformYV12ToYUV420(VideoPicture* pPicture,
     }
 
     //*copy u
-    srcPtr = ((unsigned char*)pPicture->pData0) + nSrcBufWidth*nSrcBufHeight*5/4;
+    srcPtr = ((unsigned char*)pPicture->pData0) + nSrcBufWidth*nSrcBufHeight*ratio1/100;
     nCopyDataWidth  = (nCopyDataWidth+1)/2;
     nCopyDataHeight = (nCopyDataHeight+1)/2;
 
@@ -374,7 +877,7 @@ static void TransformYV12ToYUV420(VideoPicture* pPicture,
     }
 
     //*copy v
-    srcPtr = ((unsigned char*)pPicture->pData0) + nSrcBufWidth*nSrcBufHeight;
+    srcPtr = ((unsigned char*)pPicture->pData0) + nSrcBufWidth*nSrcBufHeight*ratio2/100;
     for(i=0; i<nCopyDataHeight; i++)
     {
         memcpy(dstPtr, srcPtr, nCopyDataWidth);
@@ -387,7 +890,7 @@ static void TransformYV12ToYUV420(VideoPicture* pPicture,
 
 static void liReopenVideoEngine(OmxAwDecoderContext *pCtx)
 {
-    OMX_LOGD("***ReopenVideoEngine!");
+    logd("***ReopenVideoEngine!");
 
     if(pCtx->mStreamInfo.pCodecSpecificData != NULL)
     {
@@ -403,6 +906,149 @@ static void liReopenVideoEngine(OmxAwDecoderContext *pCtx)
     return ;
 }
 
+static OMX_BUFFERHEADERTYPE* liDrainZeroCopy(OmxAwDecoderContext *pCtx)
+{
+    OMX_U32      i = 0;
+    VideoPicture*           pPicture     = NULL;
+    OMX_BUFFERHEADERTYPE*   pOutBufHdr  = NULL;
+
+    pPicture = RequestPicture(pCtx->m_decoder, 0);
+    if(pPicture == NULL)
+    {
+        logw("the pPicture is null when request displayer picture!");
+        return NULL;
+    }
+    logv("*** picture %p,  picture info: w(%d),h(%d),offset,t(%d),b(%d),l(%d),r(%d)",
+         pPicture,
+         pPicture->nWidth,pPicture->nHeight,
+         pPicture->nTopOffset,pPicture->nBottomOffset,
+         pPicture->nLeftOffset,pPicture->nRightOffset);
+
+//#if(ENABLE_SAVE_PICTURE)
+    if(getenv("OMX_VDEC_SAVE_PIC"))
+        savePictureForDebug(pCtx, pPicture);
+//#endif
+    OMX_MemFlushCache(pCtx->decMemOps, (void*)pPicture->pData0,
+                 pPicture->nLineStride * pPicture->nHeight*3/2);
+
+    OMX_U32 num = getPortAllocSize(pCtx->pOutPort);
+    for(i = 0; i<num; i++)
+    {
+        if(pCtx->mOutputBufferInfoArr[i].pVideoPicture == pPicture)
+            break;
+    }
+
+    OMX_ASSERT(i!=num);
+
+    //* we should return buffer to decoder if it was used as set eos to render
+    if(pCtx->mOutputBufferInfoArr[i].mUseDecoderBufferToSetEosFlag)
+    {
+        logw("detect the buffer had been used to set eos to render,\
+              here, we not callback again!");
+        pCtx->mOutputBufferInfoArr[i].mStatus = OWNED_BY_RENDER;
+        pCtx->mOutputBufferInfoArr[i].mUseDecoderBufferToSetEosFlag = OMX_FALSE;
+        return NULL;
+    }
+
+    pOutBufHdr =  pCtx->mOutputBufferInfoArr[i].pHeadBufInfo;
+
+    pCtx->mOutputBufferInfoArr[i].mStatus = OWNED_BY_RENDER;
+
+    pOutBufHdr->nTimeStamp = pPicture->nPts;
+    pOutBufHdr->nOffset    = 0;
+    OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+
+    pOutBufHdr->nFilledLen = (outDef->format.video.nFrameWidth *
+                              outDef->format.video.nFrameHeight) * 3 / 2;
+    return pOutBufHdr;
+
+}
+
+static OMX_BUFFERHEADERTYPE* liDrainCopy(OmxAwDecoderContext *pCtx)
+{
+    VideoPicture*           pPicture     = NULL;
+    OMX_BUFFERHEADERTYPE*   pOutBufHdr  = NULL;
+    TranBufferInfo          mTranBufferInfo;
+    memset(&mTranBufferInfo, 0 ,sizeof(TranBufferInfo));
+
+    int validPicNum = ValidPictureNum(pCtx->m_decoder, 0);
+    if(validPicNum <= 0)
+    {
+        return NULL;
+    }
+    OmxAcquireMutex(pCtx->awMutexHandler);
+    pPicture = NextPictureInfo(pCtx->m_decoder,0);
+    OmxReleaseMutex(pCtx->awMutexHandler);
+    if(pPicture == NULL)
+        return NULL;
+
+    if(liCheckResolutionChange(pCtx, pPicture) == 0)
+    {
+        return NULL;
+    }
+    pOutBufHdr = doRequestPortBuffer(pCtx->pOutPort);
+    if(pOutBufHdr == NULL)
+    {
+        return NULL;
+    }
+
+    OmxAcquireMutex(pCtx->awMutexHandler);
+    pCtx->pPicture = RequestPicture(pCtx->m_decoder, 0);
+    OmxReleaseMutex(pCtx->awMutexHandler);
+    if(getenv("OMX_VDEC_SAVE_PIC"))
+        savePictureForDebug(pCtx, pPicture);
+    logv("*** get picture[%p]",pCtx->pPicture);
+    if(pCtx->pPicture == NULL)
+    {
+        logw("the pPicture is null when request displayer picture!");
+        return NULL;
+    }
+    logv("*** picture info: w(%d),h(%d),offset,t(%d),b(%d),l(%d),r(%d)",
+         pCtx->pPicture->nWidth,    pCtx->pPicture->nHeight,
+         pCtx->pPicture->nTopOffset,pCtx->pPicture->nBottomOffset,
+         pCtx->pPicture->nLeftOffset,pCtx->pPicture->nRightOffset);
+    OMX_MemFlushCache(pCtx->decMemOps, (void*)pCtx->pPicture->pData0,
+             pCtx->pPicture->nLineStride * pCtx->pPicture->nHeight*3/2);
+    OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+#if USE_ALIGN_SIZE
+    if(pCtx->mVideoConfig.eOutputPixelFormat == PIXEL_FORMAT_YV12 &&
+        COLOR_FORMAT_DEFAULT == OMX_COLOR_FormatYUV420Planar)
+    {
+        AlignTransformYUVPlane((unsigned char*)pOutBufHdr->pBuffer,
+                                (unsigned char*)pCtx->pPicture->pData0,
+                                outDef->format.video.nFrameWidth,
+                                outDef->format.video.nFrameHeight, 1);
+    }
+    else
+    {
+        //just copy y/u/v for other cases including 4:2:0 format nv21, nv12, yuv420, yvu420.
+        AlignTransformYUVPlane((unsigned char*)pOutBufHdr->pBuffer,
+                                (unsigned char*)pCtx->pPicture->pData0,
+                                outDef->format.video.nFrameWidth,
+                                outDef->format.video.nFrameHeight, 0);
+    }
+#else
+    mTranBufferInfo.pAddr   = (char*)*pOutBufHdr->pBuffer;
+    mTranBufferInfo.nWidth  = outDef->format.video.nFrameWidth;
+    mTranBufferInfo.nHeight = outDef->format.video.nFrameHeight;
+    if(pCtx->mVideoConfig.eOutputPixelFormat == PIXEL_FORMAT_YV12 &&
+        COLOR_FORMAT_DEFAULT == OMX_COLOR_FormatYUV420Planar)
+    {
+        TransformYUVPlane(pCtx->pPicture, &mTranBufferInfo, 1);  // YUV420 planar
+    }
+    else
+    {
+        TransformYUVPlane(pCtx->pPicture, &mTranBufferInfo, 0);
+    }
+#endif
+    pOutBufHdr->nTimeStamp = pCtx->pPicture->nPts;
+    pOutBufHdr->nOffset    = 0;
+    pOutBufHdr->nFilledLen = (outDef->format.video.nFrameWidth *
+                              outDef->format.video.nFrameHeight) * 3 / 2;
+
+    return pOutBufHdr;
+
+}
 static int __liCallback(OmxDecoder* pDec, DecoderCallback callback,
                                     void* pUserData)
 {
@@ -458,7 +1104,7 @@ static int __liPrepare(OmxDecoder* pDec)
     int ret = -1;
     if(-1 == liDealWithInitData(pCtx))
         return -1;
-    OMX_LOGD("decoder prepare");
+    logd("decoder prepare");
     liGetStremInfo(pCtx);
 
     OmxAcquireMutex(pCtx->awMutexHandler);
@@ -468,10 +1114,12 @@ static int __liPrepare(OmxDecoder* pDec)
         AddVDPlugin();
         pCtx->m_decoder = CreateVideoDecoder();
     }
+    if(pCtx->bUseZeroCopyBuffer== OMX_TRUE)
+        pCtx->mVideoConfig.bGpuBufValid = 1;
 
     pCtx->mVideoConfig.nAlignStride       = pCtx->mGpuAlignStride;
 
-    pCtx->mVideoConfig.eOutputPixelFormat = PIXEL_FORMAT_YV12;//* Used to be YV12.
+    pCtx->mVideoConfig.eOutputPixelFormat = PIXEL_FORMAT_SET;//* Used to be YV12.
 
 #if (ENABLE_SCALEDOWN_WHEN_RESOLUTION_MOER_THAN_1080P)
     if (pCtx->mStreamInfo.nWidth > 1920
@@ -485,7 +1133,7 @@ static int __liPrepare(OmxDecoder* pDec)
 
     if(pCtx->mStreamInfo.eCodecFormat == VIDEO_CODEC_FORMAT_WMV3)
     {
-        OMX_LOGD("*** pCtx->mStreamInfo.bIsFramePackage to 1 when it is vc1");
+        logd("*** pCtx->mStreamInfo.bIsFramePackage to 1 when it is vc1");
         pCtx->mStreamInfo.bIsFramePackage = 1;
     }
 
@@ -500,8 +1148,8 @@ static int __liPrepare(OmxDecoder* pDec)
                          = NUM_OF_PICTURES_FOR_EXTRA_SMOOTH;
 
     pCtx->mVideoConfig.memops = MemAdapterGetOpsS();
-    pCtx->decMemOps  = pCtx->mVideoConfig.memops;
-    CdcMemOpen(pCtx->decMemOps);
+    //pCtx->decMemOps  = pCtx->mVideoConfig.memops;
+    //CdcMemOpen(pCtx->decMemOps);
     pCtx->mStreamInfo.bIsFramePackage = 1;
     ret = InitializeVideoDecoder(pCtx->m_decoder,
                                  &(pCtx->mStreamInfo),
@@ -511,7 +1159,7 @@ static int __liPrepare(OmxDecoder* pDec)
         DestroyVideoDecoder(pCtx->m_decoder);
         pCtx->m_decoder           = NULL;
         pCtx->callback(pCtx->pUserData, AW_OMX_CB_EVENT_ERROR, NULL);
-        OMX_LOGE("Idle transition failed, set_vstream_info() return fail.\n");
+        loge("Idle transition failed, set_vstream_info() return fail.\n");
         OmxReleaseMutex(pCtx->awMutexHandler);
         return ret;
     }
@@ -584,6 +1232,7 @@ static int __liSubmit(OmxDecoder* pDec, OMX_BUFFERHEADERTYPE* pInBufHdr)
     SubmitVideoStreamData(pCtx->m_decoder, &DataInfo,0);
 
     OmxReleaseMutex(pCtx->awMutexHandler);
+
     return 0 ;
 }
 
@@ -614,6 +1263,7 @@ static inline void __liDecode(OmxDecoder* pDec)
     {
         if(pCtx->bInputEosFlag)
         {
+            //TODO: If eos,  then never reset it again.
             //pCtx->bInputEosFlag = OMX_FALSE;
 
             //*set eos to decoder ,decoder should flush all fbm
@@ -658,7 +1308,7 @@ static inline void __liDecode(OmxDecoder* pDec)
     }
     else
     {
-        OMX_LOGD("decode ret[%d], ignore? why?", decodeResult);
+        logd("decode ret[%d], ignore? why?", decodeResult);
     }
     return ;
 }
@@ -666,116 +1316,110 @@ static inline void __liDecode(OmxDecoder* pDec)
 
 static OMX_BUFFERHEADERTYPE* __liDrain(OmxDecoder* pDec)
 {
-    VideoPicture*           pPicture     = NULL;
-    OMX_BUFFERHEADERTYPE*   pOutBufHdr  = NULL;
-    TranBufferInfo          mTranBufferInfo;
-    memset(&mTranBufferInfo, 0 ,sizeof(TranBufferInfo));
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
-
     int validPicNum = ValidPictureNum(pCtx->m_decoder, 0);
+
     if(validPicNum <= 0)
     {
+        //pCtx->callback(pCtx->pUserData, AW_OMX_CB_CONTINUE_SUBMIT, NULL);
+        if(pCtx->bHadGetVideoFbmBufInfoFlag)
+            OmxTimedWaitSem(pCtx->mSemValidPic, 2);
         return NULL;
     }
-    OmxAcquireMutex(pCtx->awMutexHandler);
-    pPicture = NextPictureInfo(pCtx->m_decoder,0);
-    OmxReleaseMutex(pCtx->awMutexHandler);
-    if(pPicture == NULL)
-        return NULL;
-
-    if(liCheckResolutionChange(pCtx, pPicture) == 0)
-    {
-        return NULL;
-    }
-    pOutBufHdr = doRequestPortBuffer(pCtx->pOutPort);
-    if(pOutBufHdr == NULL)
-    {
-        return NULL;
-    }
-
-    OmxAcquireMutex(pCtx->awMutexHandler);
-    pCtx->pPicture = RequestPicture(pCtx->m_decoder, 0);
-    OmxReleaseMutex(pCtx->awMutexHandler);
-    logv("*** get picture[%p]",pCtx->pPicture);
-    if(pCtx->pPicture == NULL)
-    {
-        logw("the pPicture is null when request displayer picture!");
-        return NULL;
-    }
-    logv("*** picture info: w(%d),h(%d),offset,t(%d),b(%d),l(%d),r(%d)",
-         pCtx->pPicture->nWidth,    pCtx->pPicture->nHeight,
-         pCtx->pPicture->nTopOffset,pCtx->pPicture->nBottomOffset,
-         pCtx->pPicture->nLeftOffset,pCtx->pPicture->nRightOffset);
-    CdcMemFlushCache(pCtx->decMemOps, (void*)pCtx->pPicture->pData0,
-             pCtx->pPicture->nLineStride * pCtx->pPicture->nHeight*3/2);
-    OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
-#if USE_ALIGN_SIZE
-    AlignCopyYV12((unsigned char*)pOutBufHdr->pBuffer,
-                                (unsigned char*)pCtx->pPicture->pData0,
-                                outDef->format.video.nFrameWidth,
-                                outDef->format.video.nFrameHeight);
-
-#else
-    mTranBufferInfo.pAddr   = pOutBufHdr->pBuffer;
-    mTranBufferInfo.nWidth  = outDef->format.video.nFrameWidth;
-    mTranBufferInfo.nHeight = outDef->format.video.nFrameHeight;
-    TransformYV12ToYUV420(pCtx->pPicture, &mTranBufferInfo);  // YUV420 planar
-#endif
-    pOutBufHdr->nTimeStamp = pCtx->pPicture->nPts;
-    pOutBufHdr->nOffset    = 0;
-    pOutBufHdr->nFilledLen = (outDef->format.video.nFrameWidth *
-                              outDef->format.video.nFrameHeight) * 3 / 2;
-
-    return pOutBufHdr;
-
+    if(pCtx->bUseZeroCopyBuffer)
+        return liDrainZeroCopy(pCtx);
+    else
+        return liDrainCopy(pCtx);
 }
 
 static void __liStandbyBuffer(OmxDecoder* pDec)
 {
-    CEDARC_UNUSE(pDec);
-    return ;
+    OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;\
+    if(pCtx->bUseZeroCopyBuffer)
+   {
+        pCtx->mNeedReSetToDecoderBufferNum = 0;
+        pCtx->mSetToDecoderBufferNum = 0;
+        return standbyOutBufferArr(pCtx);
+    }
+    else
+        return ;
+
+    freeOutputBufferInfoArr(pCtx);
 }
 
 static int __liReturnBuffer(OmxDecoder* pDec)
 {
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
-
-    if(pCtx->pPicture != NULL)
+    if(pCtx->bUseZeroCopyBuffer)
     {
-        OmxAcquireMutex(pCtx->awMutexHandler);
-        ReturnPicture(pCtx->m_decoder, pCtx->pPicture);
-        pCtx->pPicture = NULL;
-        OmxReleaseMutex(pCtx->awMutexHandler);
-        OmxTryPostSem(pCtx->mSemOutBuffer);
+        if(!pCtx->bHadGetVideoFbmBufInfoFlag)
+        {
+            if(0 == liGetVideoFbmBufInfo(pCtx))
+            {
+                pCtx->bHadGetVideoFbmBufInfoFlag = OMX_TRUE;
+                return 0;
+            }
+            else
+            {
+                pCtx->callback(pCtx->pUserData, AW_OMX_CB_CONTINUE_SUBMIT, NULL);
+                if(pCtx->bInputEosFlag) //for cts test
+                {
+                    pCtx->callback(pCtx->pUserData, AW_OMX_CB_NOTIFY_EOS, NULL);
+                }
+            }
+            return -1;
+        }
+        return returnBufferToDecdoer(pCtx);
     }
-    return 0;
+    else
+    {
+        if(pCtx->pPicture != NULL)
+        {
+            OmxAcquireMutex(pCtx->awMutexHandler);
+            ReturnPicture(pCtx->m_decoder, pCtx->pPicture);
+            pCtx->pPicture = NULL;
+            OmxReleaseMutex(pCtx->awMutexHandler);
+            OmxTryPostSem(pCtx->mSemOutBuffer);
+        }
+        return 0;
+    }
+    //return 0;
 }
 
 static inline void __liFlush(OmxDecoder* pDec)
 {
-    OMX_LOGD("decoder flush");
+    logd("decoder flush");
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
 
     //* we should reset the mInputEosFlag when flush vdecoder
     pCtx->bInputEosFlag = OMX_FALSE;
 
+    OmxTryPostSem(pCtx->mSemInData);
+    OmxTryPostSem(pCtx->mSemOutBuffer);
+    OmxAcquireMutex(pCtx->awMutexHandler);
     if(pCtx->m_decoder)
     {
-        OmxTryPostSem(pCtx->mSemInData);
-        OmxTryPostSem(pCtx->mSemOutBuffer);
-        OmxAcquireMutex(pCtx->awMutexHandler);
         ResetVideoDecoder(pCtx->m_decoder);
-        OmxReleaseMutex(pCtx->awMutexHandler);
     }
     else
     {
         logw(" fatal error, m_decoder is not malloc when flush all ports!");
     }
+    if(pCtx->bUseZeroCopyBuffer)
+    {
+        pCtx->bFlushFlag = OMX_TRUE;
+        standbyOutBufferArr(pCtx);
+        pCtx->bFlushFlag = OMX_FALSE;
+        pCtx->mNeedReSetToDecoderBufferNum += pCtx->mSetToDecoderBufferNum;
+        pCtx->mSetToDecoderBufferNum = 0;
+        SetVideoFbmBufRelease(pCtx->m_decoder);
+    }
+    OmxReleaseMutex(pCtx->awMutexHandler);
 }
 
 static  void __liClose(OmxDecoder* pDec)
 {
-    OMX_LOGD("decoder close");
+    logd("decoder close");
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
     OmxTryPostSem(pCtx->mSemInData);
     OmxTryPostSem(pCtx->mSemOutBuffer);
@@ -787,6 +1431,8 @@ static  void __liClose(OmxDecoder* pDec)
     }
     pCtx->mCodecSpecificDataLen = 0;
     memset(pCtx->mCodecSpecificData, 0 , CODEC_SPECIFIC_DATA_LENGTH);
+    pCtx->mNeedReSetToDecoderBufferNum = 0;
+    pCtx->bHadGetVideoFbmBufInfoFlag   = OMX_FALSE;
     OmxReleaseMutex(pCtx->awMutexHandler);
 }
 
@@ -819,7 +1465,7 @@ static int __liSetOutputEos(OmxDecoder* pDec)
             }
             else
             {
-                OMX_LOGD("++++ set output eos(normal)");
+                logd("++++ set output eos(normal)");
                 pOutBufHdr->nFlags |= OMX_BUFFERFLAG_EOS;
                 pCtx->callback(pCtx->pUserData, AW_OMX_CB_FILL_BUFFER_DONE,
                                (void*)pOutBufHdr);
@@ -835,7 +1481,7 @@ static int __liSetOutputEos(OmxDecoder* pDec)
 static void __liGetFormat(OmxDecoder* pDec)
 {
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
-    pCtx->mVideoConfig.eOutputPixelFormat = PIXEL_FORMAT_YV12;
+    pCtx->mVideoConfig.eOutputPixelFormat = PIXEL_FORMAT_SET;
 }
 
 static inline void __liSetExtBufNum(OmxDecoder* pDec, OMX_S32 num)
@@ -848,22 +1494,121 @@ static OMX_U8* __liAllocatePortBuffer(OmxDecoder* pDec, AwOmxVdecPort* port, OMX
 {
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
     OMX_U8* pBuffer = NULL;
-    OMX_LOGD("kay: *** %d.", pCtx->bUseZeroCopyBuffer);
-    pCtx->bUseZeroCopyBuffer = OMX_FALSE;
+    char* nPhyaddress = NULL;
+    OmxPrivateBuffer sOmxOutPrivateBuffer;
+    sOmxOutPrivateBuffer.nID = 0x5A45524F43F45059;
 
     if(!isInputPort(port) && pCtx->bUseZeroCopyBuffer)
     {
-    OMX_LOGD("kay: mem palloc");
-        pBuffer = (OMX_U8*)CdcMemPalloc(pCtx->decMemOps, size, NULL, NULL);
-         OMX_LOGD("kay: mem palloc 2");
+        if(pCtx->mUseMetaDataOutBuffers == META_DATA_IN_BUFFER)
+        {
+            OMX_U8* pDecBuffer = (OMX_U8*) OMX_MemPalloc (pCtx->decMemOps, size);
+            pBuffer = (OMX_U8*) malloc (size);
+            if(!pBuffer || !pDecBuffer)
+            {
+                if(pBuffer)
+                {
+                    free(pBuffer);
+                }
+                if(pDecBuffer)
+                {
+                    OMX_MemPfree(pCtx->decMemOps, pDecBuffer);
+                }
+                return NULL;
+            }
+            sOmxOutPrivateBuffer.nShareBufFd = OMX_MemGetHandleByVirtualAddr(pCtx->decMemOps, pDecBuffer);
+            if(pCtx->mIonFd > 0)
+            {
+                nPhyaddress = (char*)OMX_MemGetPhysicAddress(pCtx->decMemOps, pDecBuffer);
+                nPhyaddress -= pCtx->nPhyOffset;
+            }
+            else
+            {
+                logd("the ion fd is wrong : fd = %d",(int)pCtx->mIonFd);
+                if(pBuffer)
+                {
+                    free(pBuffer);
+                }
+                if(pDecBuffer)
+                {
+                    OMX_MemPfree(pCtx->decMemOps, pDecBuffer);
+                }
+                return NULL;
+            }
+            if(pCtx->m_decoder)
+            {
+                FbmBufInfo* pFbmBufInfo =  GetVideoFbmBufInfo(pCtx->m_decoder);
+                sOmxOutPrivateBuffer.pAddrPhyY = (unsigned char*)nPhyaddress;
+                sOmxOutPrivateBuffer.pAddrPhyC = (unsigned char*)nPhyaddress + pFbmBufInfo->nBufWidth*pFbmBufInfo->nBufHeight;
+                sOmxOutPrivateBuffer.pAddrVirY = pDecBuffer;
+                sOmxOutPrivateBuffer.pAddrVirC = pDecBuffer + pFbmBufInfo->nBufWidth*pFbmBufInfo->nBufHeight;
+                sOmxOutPrivateBuffer.bEnableCrop = 1;
+                sOmxOutPrivateBuffer.nLeft   = pFbmBufInfo->nLeftOffset;
+                sOmxOutPrivateBuffer.nTop    = pFbmBufInfo->nTopOffset;
+                sOmxOutPrivateBuffer.nWidth  = \
+                    pFbmBufInfo->nRightOffset - pFbmBufInfo->nLeftOffset;
+                sOmxOutPrivateBuffer.nHeight = \
+                    pFbmBufInfo->nBottomOffset - pFbmBufInfo->nTopOffset;
+                logv("sOmxOutPrivateBuffer Crop info. left %d, top %d, width %d, height %d.",
+                    sOmxOutPrivateBuffer.nLeft, sOmxOutPrivateBuffer.nTop,
+                    sOmxOutPrivateBuffer.nWidth, sOmxOutPrivateBuffer.nHeight);
+            }
+            memcpy(pBuffer, &sOmxOutPrivateBuffer, sizeof(OmxPrivateBuffer));
+            logd("META_DATA_IN_BUFFER. allocate buffer. share_fd: 0x%x. phyaddress: %p. viraddress: %p. pBuffer %p.",
+                sOmxOutPrivateBuffer.nShareBufFd, nPhyaddress, pDecBuffer, pBuffer);
+        }
+        else if(pCtx->mUseMetaDataOutBuffers == META_AND_RAW_DATA_IN_BUFFER)
+        {
+            OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+            pBuffer = OMX_MemPalloc(pCtx->decMemOps, size + 32);
+            if(!pBuffer)
+            {
+                return NULL;
+            }
+            sOmxOutPrivateBuffer.nShareBufFd = OMX_MemGetHandleByVirtualAddr(pCtx->decMemOps, pBuffer);
+            if(pCtx->mIonFd > 0)
+            {
+                nPhyaddress = (char*)OMX_MemGetPhysicAddress(pCtx->decMemOps, pBuffer);
+                nPhyaddress -= pCtx->nPhyOffset;
+            }
+            else
+            {
+                logd("the ion fd is wrong : fd = %d",(int)pCtx->mIonFd);
+                return NULL;
+            }
+            if(pCtx->m_decoder)
+            {
+                FbmBufInfo* pFbmBufInfo =  GetVideoFbmBufInfo(pCtx->m_decoder);
+                sOmxOutPrivateBuffer.pAddrPhyY = (unsigned char*)nPhyaddress;
+                sOmxOutPrivateBuffer.pAddrPhyC = (unsigned char*)nPhyaddress + pFbmBufInfo->nBufWidth*pFbmBufInfo->nBufHeight;
+                sOmxOutPrivateBuffer.pAddrVirY = pBuffer;
+                sOmxOutPrivateBuffer.pAddrVirC = pBuffer + pFbmBufInfo->nBufWidth*pFbmBufInfo->nBufHeight;
+                sOmxOutPrivateBuffer.bEnableCrop = 1;
+                sOmxOutPrivateBuffer.nLeft   = pFbmBufInfo->nLeftOffset;
+                sOmxOutPrivateBuffer.nTop    = pFbmBufInfo->nTopOffset;
+                sOmxOutPrivateBuffer.nWidth  = \
+                        pFbmBufInfo->nRightOffset - pFbmBufInfo->nLeftOffset;
+                sOmxOutPrivateBuffer.nHeight = \
+                        pFbmBufInfo->nBottomOffset - pFbmBufInfo->nTopOffset;
+                logv("sOmxOutPrivateBuffer Crop info. left %d, top %d, width %d, height %d.",
+                    sOmxOutPrivateBuffer.nLeft, sOmxOutPrivateBuffer.nTop,
+                    sOmxOutPrivateBuffer.nWidth, sOmxOutPrivateBuffer.nHeight);
 
+            }
+            pCtx->nFdOffset = outDef->format.video.nFrameWidth * outDef->format.video.nFrameHeight * 3/2;
+            memcpy(pBuffer+pCtx->nFdOffset, &sOmxOutPrivateBuffer.nShareBufFd, sizeof(int));
+            logd("META_AND_RAW_DATA_IN_BUFFER. allocate buffer. share_fd: 0x%x. phyaddress: %p.",
+                sOmxOutPrivateBuffer.nShareBufFd, nPhyaddress);
+        }
+        else
+        {
+            pBuffer = (OMX_U8*)OMX_MemPalloc(pCtx->decMemOps, size);
+        }
     }
     else
-        {
-        OMX_LOGD("kay: malloc");
+    {
         pBuffer = (OMX_U8*)malloc(size);
-        OMX_LOGD("kay: malloc2");
-        }
+    }
     return pBuffer;
 }
 
@@ -871,9 +1616,35 @@ static void __liFreePortBuffer(OmxDecoder* pDec, AwOmxVdecPort* port, OMX_U8* pB
 {
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
     if(!isInputPort(port) && pCtx->bUseZeroCopyBuffer)
-        CdcMemPfree(pCtx->decMemOps, pBuffer, NULL, NULL);
+    {
+        if(pCtx->mUseMetaDataOutBuffers == META_DATA_IN_BUFFER)
+        {
+            OmxPrivateBuffer sOmxOutPrivateBuffer;
+            memcpy(&sOmxOutPrivateBuffer, pBuffer, sizeof(OmxPrivateBuffer));
+            OMX_U8* nVirAddress = (OMX_U8*)OMX_MemGetVirtualAddrByHandle(pCtx->decMemOps,
+                sOmxOutPrivateBuffer.nShareBufFd);
+            logv("META_DATA_IN_BUFFER.  nShareBufFd: %d. free ion buffer %p. pBuffer %p.", sOmxOutPrivateBuffer.nShareBufFd, nVirAddress, pBuffer);
+            OMX_MemPfree(pCtx->decMemOps, nVirAddress);
+            free(pBuffer);
+        }
+        else if(pCtx->mUseMetaDataOutBuffers == META_AND_RAW_DATA_IN_BUFFER)
+        {
+            OmxPrivateBuffer sOmxOutPrivateBuffer;
+            memcpy(&sOmxOutPrivateBuffer.nShareBufFd, pBuffer+pCtx->nFdOffset, sizeof(int));
+            logv("META_AND_RAW_DATA_IN_BUFFER. free sOmxOutPrivateBuffer.nShareBufFd: %d.",
+            sOmxOutPrivateBuffer.nShareBufFd);
+            OMX_MemPfree(pCtx->decMemOps, pBuffer);
+        }
+        else
+        {
+            OMX_MemPfree(pCtx->decMemOps, pBuffer);
+        }
+    }
     else
+    {
         free(pBuffer);
+    }
+    //pBuffer = NULL;
     return ;
 }
 
@@ -901,36 +1672,84 @@ static OmxDecoderOpsT mAwDecoderOps =
 };
 
 
-OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out)
+OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out, OMX_BOOL bIsSecureVideoFlag)
 {
     logv("OmxDecoderCreate.");
     OmxAwDecoderContext* pCtx;
+    CEDARC_UNUSE(bIsSecureVideoFlag);
     pCtx = (OmxAwDecoderContext*)malloc(sizeof(OmxAwDecoderContext));
     if(pCtx == NULL)     {
-        OMX_LOGE("malloc memory fail.");
+        loge("malloc memory fail.");
         return NULL;
     }
     memset(pCtx, 0, sizeof(OmxAwDecoderContext));
     pCtx->pInPort = in;
     pCtx->pOutPort = out;
     pCtx->bIsFirstGetOffset = OMX_TRUE;
+    pCtx->mUseMetaDataOutBuffers = META_DATA_IN_BUFFER;
+    if(getenv("META_RAW_ZERO_COPY_MODE"))
+        pCtx->mUseMetaDataOutBuffers = META_AND_RAW_DATA_IN_BUFFER;
+    if(getenv("META_ZERO_COPY_MODE"))
+        pCtx->mUseMetaDataOutBuffers = META_DATA_IN_BUFFER;
+    if(getenv("RAW_ZERO_COPY_MODE"))
+        pCtx->mUseMetaDataOutBuffers = RAW_DATA_IN_BUFFER;
 
-#ifdef CONF_OMX_USE_ZERO_COPY
-    pCtx->bUseZeroCopyBuffer = OMX_TRUE;
-    OMX_LOGD("kay: * %d.", pCtx->bUseZeroCopyBuffer);
-#else
+    pCtx->nOffset = 0;
+
+#ifndef CONF_OMX_USE_ZERO_COPY
     pCtx->bUseZeroCopyBuffer = OMX_FALSE;
+#else
+    pCtx->bUseZeroCopyBuffer = OMX_TRUE;
 #endif
-    OMX_LOGD("kay: ** %d.", pCtx->bUseZeroCopyBuffer);
+    if(getenv("NONE_ZERO_COPY_MODE"))
+        pCtx->bUseZeroCopyBuffer = OMX_FALSE;
+    else
+        pCtx->bUseZeroCopyBuffer = OMX_TRUE;
+    logd("UseZeroCopyBuffer [%d], ZeroCopyMode [%lu].", pCtx->bUseZeroCopyBuffer,
+        pCtx->mUseMetaDataOutBuffers);
+
     pCtx->mGpuAlignStride = 16;
 
     OmxCreateMutex(&pCtx->awMutexHandler, OMX_TRUE);
     pCtx->mSemInData    = OmxCreateSem("InDataSem",    0, 0, OMX_FALSE);
     pCtx->mSemOutBuffer = OmxCreateSem("OutBufferSem", 0, 0, OMX_FALSE);
     pCtx->mSemValidPic  = OmxCreateSem("ValidPicSem",  0, 0, OMX_FALSE);
+    //* get the phy offset
+    int type = VE_OPS_TYPE_NORMAL;
+    VeOpsS* veOps = GetVeOpsS(type);
+    if(veOps == NULL)
+    {
+        loge("get ve ops failed");
+    }
+    else
+    {
+        VeConfig mVeConfig;
+        memset(&mVeConfig, 0, sizeof(VeConfig));
+        mVeConfig.nDecoderFlag = 1;
+
+        void* pVeopsSelf = CdcVeInit(veOps,&mVeConfig);
+        if(pVeopsSelf == NULL)
+        {
+            loge("init ve ops failed");
+            CdcVeRelease(veOps, pVeopsSelf);
+            pCtx->nPhyOffset = 0x40000000;
+        }
+        else
+        {
+            pCtx->nPhyOffset = CdcVeGetPhyOffset(veOps, pVeopsSelf);
+            CdcVeRelease(veOps, pVeopsSelf);
+        }
+        logd("** nPhyOffset = %lx",pCtx->nPhyOffset);
+    }
 
     pCtx->base.ops = &mAwDecoderOps;
 
+    pCtx->decMemOps = OMX_GetMemAdapterOpsS();
+    OMX_MemOpen(pCtx->decMemOps);
+    pCtx->mIonFd = -1;
+    pCtx->mIonFd = CdcIonOpen();
+    if(pCtx->mIonFd <= 0)
+        loge("***************open ion fail %d****************", (int)pCtx->mIonFd);
     return (OmxDecoder*)&pCtx->base;
 }
 
@@ -954,10 +1773,13 @@ void OmxDestroyDecoder(OmxDecoder* pDec)
 
     if(pCtx->decMemOps)
     {
-        CdcMemClose(pCtx->decMemOps);
+        OMX_MemClose(pCtx->decMemOps);
+    }
+    if(pCtx->mIonFd > 0)
+    {
+        logd("close ion");
+        CdcIonClose(pCtx->mIonFd);
     }
     free(pCtx);
     pCtx = NULL;
 }
-
-

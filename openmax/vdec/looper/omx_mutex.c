@@ -16,7 +16,7 @@
  */
 
 #define LOG_TAG "omx_mutex"
-#include "log.h"
+#include "cdc_log.h"
 #include "omx_mutex.h"
 #include <malloc.h>
 

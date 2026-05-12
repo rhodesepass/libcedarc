@@ -47,7 +47,8 @@ enum SbmInterfaceType
     SBM_TYPE_FRAME  = 1,
     SBM_TYPE_FRAME_AVS = 2,
     SBM_TYPE_FRAME_MPEG2 = 3,
-    SBM_TYPE_FRAME_AVC = 4
+    SBM_TYPE_FRAME_AVC = 4,
+    SBM_TYPE_FRAME_AVS2 =5,
 };
 
 typedef struct STREAMNALUINFO
@@ -155,6 +156,8 @@ struct SbmInterface
     int     nType;
     int     bUseNewVeMemoryProgram;
 
+    int    (*updateProcInfo)(SbmInterface* pSelf);
+
 };
 
 static inline int  SbmInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
@@ -233,6 +236,10 @@ static inline int SbmSetEos(SbmInterface* pSelf, int nEosFlag)
     return pSelf->setEos(pSelf, nEosFlag);
 }
 
+static inline int SbmUpdateProcInfo(SbmInterface* pSelf)
+{
+    return pSelf->updateProcInfo(pSelf);
+}
 
 typedef struct SBM_FRAME_BUFFER_NODE SbmFrameBufferNode;
 struct SBM_FRAME_BUFFER_NODE

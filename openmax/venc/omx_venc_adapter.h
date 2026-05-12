@@ -31,10 +31,17 @@ extern "C"{
 #include "omx_venc.h"
 #include "aw_omx_component.h"
 #include "omx_common.h"
+#include "omx_pub_def.h"
 #define SAVE_BITSTREAM (0)
 #define OPEN_STATISTICS (0)
 #define PRINTF_FRAME_SIZE (0)
 #define SAVE_INPUTDATA (0)
+
+typedef enum OMX_OUTPUT_MODE{
+    RAW_DATA_IN_BUFFER = 0,
+    META_DATA_IN_BUFFER,
+    META_AND_RAW_DATA_IN_BUFFER
+}OMX_OUTPUT_MODE;
 
 OMX_ERRORTYPE getDefaultParameter(AwOmxVenc* impl, OMX_IN OMX_INDEXTYPE eParamIndex,
                                            OMX_IN OMX_PTR pParamData);
@@ -57,6 +64,8 @@ void determineVencBufStrideIfNecessary(AwOmxVenc* impl, VencBaseConfig* pBaseCon
 int deparseEncInputBuffer(int nIonFd, VideoEncoder *pEncoder, OMXInputBufferInfoT *pInputBufInfo);
 
 void updateOmxDebugFlag(AwOmxVenc* impl);
+
+OMX_U32 getFrameRateFps(OMX_U32 nFramerate);
 
 #ifdef __cplusplus
 }

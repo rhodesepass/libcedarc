@@ -118,20 +118,20 @@ am__uninstall_files_from_dir = { \
   }
 am__installdirs = "$(DESTDIR)$(libdir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
-libcdc_memory_la_DEPENDENCIES = $(top_srcdir)/base/libcdc_base.la \
-	$(top_srcdir)/ve/libcdc_ve.la
+libMemAdapter_la_DEPENDENCIES = $(top_srcdir)/base/libcdc_base.la \
+	$(top_srcdir)/ve/libVE.la
 am__dirstamp = $(am__leading_dot)dirstamp
-am_libcdc_memory_la_OBJECTS = ./libcdc_memory_la-memoryAdapter.lo \
-	./ionMemory/libcdc_memory_la-ionAlloc.lo
-libcdc_memory_la_OBJECTS = $(am_libcdc_memory_la_OBJECTS)
+am_libMemAdapter_la_OBJECTS = ./libMemAdapter_la-memoryAdapter.lo \
+	./ionMemory/libMemAdapter_la-ionAlloc.lo
+libMemAdapter_la_OBJECTS = $(am_libMemAdapter_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
-am__v_lt_1 =
-libcdc_memory_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
+am__v_lt_1 = 
+libMemAdapter_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
 	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
-	$(libcdc_memory_la_CFLAGS) $(CFLAGS) \
-	$(libcdc_memory_la_LDFLAGS) $(LDFLAGS) -o $@
+	$(libMemAdapter_la_CFLAGS) $(CFLAGS) \
+	$(libMemAdapter_la_LDFLAGS) $(LDFLAGS) -o $@
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
 am__v_P_0 = false
@@ -139,11 +139,11 @@ am__v_P_1 = :
 AM_V_GEN = $(am__v_GEN_@AM_V@)
 am__v_GEN_ = $(am__v_GEN_@AM_DEFAULT_V@)
 am__v_GEN_0 = @echo "  GEN     " $@;
-am__v_GEN_1 =
+am__v_GEN_1 = 
 AM_V_at = $(am__v_at_@AM_V@)
 am__v_at_ = $(am__v_at_@AM_DEFAULT_V@)
 am__v_at_0 = @
-am__v_at_1 =
+am__v_at_1 = 
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__depfiles_maybe = depfiles
@@ -157,7 +157,7 @@ LTCOMPILE = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 AM_V_CC = $(am__v_CC_@AM_V@)
 am__v_CC_ = $(am__v_CC_@AM_DEFAULT_V@)
 am__v_CC_0 = @echo "  CC      " $@;
-am__v_CC_1 =
+am__v_CC_1 = 
 CCLD = $(CC)
 LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
@@ -165,9 +165,9 @@ LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
-am__v_CCLD_1 =
-SOURCES = $(libcdc_memory_la_SOURCES)
-DIST_SOURCES = $(libcdc_memory_la_SOURCES)
+am__v_CCLD_1 = 
+SOURCES = $(libMemAdapter_la_SOURCES)
+DIST_SOURCES = $(libMemAdapter_la_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -315,43 +315,45 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-CFLAGS_CDCG = -g -Wall -Werror -D_GNU_SOURCE \
-			  -Wno-unused-variable \
-			  -Wno-unused-but-set-variable \
-			  -Wno-unused-result \
-			  -Wno-unused-function \
-			  -Wno-unused-value \
-			  -Wno-pointer-to-int-cast \
-			  -Wno-int-to-pointer-cast \
-			  -Wno-unused-label \
-			  -Wno-strict-aliasing \
-                          -lm
+CFLAGS_CDCG = -g -O0 -Wall -Werror -D_GNU_SOURCE \
+              -Wno-unused-variable \
+              -Wno-unused-but-set-variable \
+              -Wno-unused-result \
+              -Wno-unused-function \
+              -Wno-unused-value \
+              -Wno-pointer-to-int-cast \
+              -Wno-int-to-pointer-cast \
+              -Wno-unused-label \
+              -Wno-strict-aliasing \
+              -Wno-format \
+              -lm
 
-CPPFLAGS_CDCG = -g -Wall -Werror -D_GNU_SOURCE \
-				-Wno-unused-variable \
-				-Wno-unused-but-set-variable \
-			    -Wno-unused-value \
-			    -Wno-unused-result \
-                            -lm
+CPPFLAGS_CDCG = -g -O0 -Wall -Werror -D_GNU_SOURCE \
+                -Wno-unused-variable \
+                -Wno-unused-but-set-variable \
+                -Wno-unused-value \
+                -Wno-unused-result \
+                -Wno-formati \
+                -lm
 
 LDFLAGS_CDCG = -Wl,--no-undefined -avoid-version
-lib_LTLIBRARIES = libcdc_memory.la
-libcdc_memory_la_SOURCES = ./memoryAdapter.c \
-							./ionMemory/ionAlloc.c
+lib_LTLIBRARIES = libMemAdapter.la
+libMemAdapter_la_SOURCES = ./memoryAdapter.c \
+							./ionMemory/ionAlloc.c 
 
 
 #			./secureMemory/secureAlloc.c
-#			./sunxiMemory/sunxiAlloc.c
-libcdc_memory_la_CFLAGS = $(CFLAGS_CDCG) $(LOCAL_INCLUDE)
+#			./sunxiMemory/sunxiAlloc.c 
+libMemAdapter_la_CFLAGS = $(CFLAGS_CDCG) $(LOCAL_INCLUDE)
 LOCAL_INCLUDE = -I./include \
 				-I$(top_srcdir)/include \
 				-I$(top_srcdir)/base/include \
 				-I$(top_srcdir)/ve/include
 
 #LOCAL_LIB = -lpthread
-libcdc_memory_la_LDFLAGS = $(LDFLAGS_CDCG) $(LOCAL_LIB)
-libcdc_memory_la_LIBADD = $(top_srcdir)/base/libcdc_base.la \
-						$(top_srcdir)/ve/libcdc_ve.la
+libMemAdapter_la_LDFLAGS = $(LDFLAGS_CDCG) $(LOCAL_LIB)
+libMemAdapter_la_LIBADD = $(top_srcdir)/base/libcdc_base.la \
+						$(top_srcdir)/ve/libVE.la
 
 all: all-am
 
@@ -429,7 +431,7 @@ clean-libLTLIBRARIES:
 $(DEPDIR)/$(am__dirstamp):
 	@$(MKDIR_P) ./$(DEPDIR)
 	@: > $(DEPDIR)/$(am__dirstamp)
-./libcdc_memory_la-memoryAdapter.lo: ./$(am__dirstamp) \
+./libMemAdapter_la-memoryAdapter.lo: ./$(am__dirstamp) \
 	$(DEPDIR)/$(am__dirstamp)
 ionMemory/$(am__dirstamp):
 	@$(MKDIR_P) ./ionMemory
@@ -437,11 +439,11 @@ ionMemory/$(am__dirstamp):
 ionMemory/$(DEPDIR)/$(am__dirstamp):
 	@$(MKDIR_P) ./ionMemory/$(DEPDIR)
 	@: > ionMemory/$(DEPDIR)/$(am__dirstamp)
-./ionMemory/libcdc_memory_la-ionAlloc.lo: ionMemory/$(am__dirstamp) \
+./ionMemory/libMemAdapter_la-ionAlloc.lo: ionMemory/$(am__dirstamp) \
 	ionMemory/$(DEPDIR)/$(am__dirstamp)
 
-libcdc_memory.la: $(libcdc_memory_la_OBJECTS) $(libcdc_memory_la_DEPENDENCIES) $(EXTRA_libcdc_memory_la_DEPENDENCIES)
-	$(AM_V_CCLD)$(libcdc_memory_la_LINK) -rpath $(libdir) $(libcdc_memory_la_OBJECTS) $(libcdc_memory_la_LIBADD) $(LIBS)
+libMemAdapter.la: $(libMemAdapter_la_OBJECTS) $(libMemAdapter_la_DEPENDENCIES) $(EXTRA_libMemAdapter_la_DEPENDENCIES) 
+	$(AM_V_CCLD)$(libMemAdapter_la_LINK) -rpath $(libdir) $(libMemAdapter_la_OBJECTS) $(libMemAdapter_la_LIBADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
@@ -453,8 +455,8 @@ mostlyclean-compile:
 distclean-compile:
 	-rm -f *.tab.c
 
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_memory_la-memoryAdapter.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@./ionMemory/$(DEPDIR)/libcdc_memory_la-ionAlloc.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libMemAdapter_la-memoryAdapter.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./ionMemory/$(DEPDIR)/libMemAdapter_la-ionAlloc.Plo@am__quote@
 
 .c.o:
 @am__fastdepCC_TRUE@	$(AM_V_CC)depbase=`echo $@ | sed 's|[^/]*$$|$(DEPDIR)/&|;s|\.o$$||'`;\
@@ -480,19 +482,19 @@ distclean-compile:
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LTCOMPILE) -c -o $@ $<
 
-./libcdc_memory_la-memoryAdapter.lo: ./memoryAdapter.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_memory_la_CFLAGS) $(CFLAGS) -MT ./libcdc_memory_la-memoryAdapter.lo -MD -MP -MF $(DEPDIR)/libcdc_memory_la-memoryAdapter.Tpo -c -o ./libcdc_memory_la-memoryAdapter.lo `test -f './memoryAdapter.c' || echo '$(srcdir)/'`./memoryAdapter.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_memory_la-memoryAdapter.Tpo $(DEPDIR)/libcdc_memory_la-memoryAdapter.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='./memoryAdapter.c' object='./libcdc_memory_la-memoryAdapter.lo' libtool=yes @AMDEPBACKSLASH@
+./libMemAdapter_la-memoryAdapter.lo: ./memoryAdapter.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libMemAdapter_la_CFLAGS) $(CFLAGS) -MT ./libMemAdapter_la-memoryAdapter.lo -MD -MP -MF $(DEPDIR)/libMemAdapter_la-memoryAdapter.Tpo -c -o ./libMemAdapter_la-memoryAdapter.lo `test -f './memoryAdapter.c' || echo '$(srcdir)/'`./memoryAdapter.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libMemAdapter_la-memoryAdapter.Tpo $(DEPDIR)/libMemAdapter_la-memoryAdapter.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='./memoryAdapter.c' object='./libMemAdapter_la-memoryAdapter.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_memory_la_CFLAGS) $(CFLAGS) -c -o ./libcdc_memory_la-memoryAdapter.lo `test -f './memoryAdapter.c' || echo '$(srcdir)/'`./memoryAdapter.c
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libMemAdapter_la_CFLAGS) $(CFLAGS) -c -o ./libMemAdapter_la-memoryAdapter.lo `test -f './memoryAdapter.c' || echo '$(srcdir)/'`./memoryAdapter.c
 
-./ionMemory/libcdc_memory_la-ionAlloc.lo: ./ionMemory/ionAlloc.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_memory_la_CFLAGS) $(CFLAGS) -MT ./ionMemory/libcdc_memory_la-ionAlloc.lo -MD -MP -MF ./ionMemory/$(DEPDIR)/libcdc_memory_la-ionAlloc.Tpo -c -o ./ionMemory/libcdc_memory_la-ionAlloc.lo `test -f './ionMemory/ionAlloc.c' || echo '$(srcdir)/'`./ionMemory/ionAlloc.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ./ionMemory/$(DEPDIR)/libcdc_memory_la-ionAlloc.Tpo ./ionMemory/$(DEPDIR)/libcdc_memory_la-ionAlloc.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='./ionMemory/ionAlloc.c' object='./ionMemory/libcdc_memory_la-ionAlloc.lo' libtool=yes @AMDEPBACKSLASH@
+./ionMemory/libMemAdapter_la-ionAlloc.lo: ./ionMemory/ionAlloc.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libMemAdapter_la_CFLAGS) $(CFLAGS) -MT ./ionMemory/libMemAdapter_la-ionAlloc.lo -MD -MP -MF ./ionMemory/$(DEPDIR)/libMemAdapter_la-ionAlloc.Tpo -c -o ./ionMemory/libMemAdapter_la-ionAlloc.lo `test -f './ionMemory/ionAlloc.c' || echo '$(srcdir)/'`./ionMemory/ionAlloc.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ./ionMemory/$(DEPDIR)/libMemAdapter_la-ionAlloc.Tpo ./ionMemory/$(DEPDIR)/libMemAdapter_la-ionAlloc.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='./ionMemory/ionAlloc.c' object='./ionMemory/libMemAdapter_la-ionAlloc.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_memory_la_CFLAGS) $(CFLAGS) -c -o ./ionMemory/libcdc_memory_la-ionAlloc.lo `test -f './ionMemory/ionAlloc.c' || echo '$(srcdir)/'`./ionMemory/ionAlloc.c
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libMemAdapter_la_CFLAGS) $(CFLAGS) -c -o ./ionMemory/libMemAdapter_la-ionAlloc.lo `test -f './ionMemory/ionAlloc.c' || echo '$(srcdir)/'`./ionMemory/ionAlloc.c
 
 mostlyclean-libtool:
 	-rm -f *.lo

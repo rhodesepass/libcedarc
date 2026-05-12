@@ -18,9 +18,25 @@
 #include<string.h>
 #include <pthread.h>
 #include "sbm.h"
+#include "CdcIniparserapi.h"
+
+//* should include other  '*.h'  before CdcMalloc.h
+#include "CdcMalloc.h"
+
+#define SBM_SHOW_DETAIL_LOG (0)
+
+#define dy_log(fmt, arg...) do{ \
+    if(pSbm->bShowLogFlag == 1) \
+        logi(fmt, arg); \
+    else \
+        logv(fmt, arg); \
+}while(0)
 
 extern s32 AvcSbmFrameCheckBitStreamType(SbmFrame* pSbm);
 extern s32 HevcSbmFrameCheckBitStreamType(SbmFrame* pSbm);
+extern s32 Avs2SbmFrameCheckBitStreamType(SbmFrame* pSbm);
+
+extern void Avs2SbmFrameDetectOneFramePic(SbmFrame* pSbm);
 extern void HevcSbmFrameDetectOneFramePic(SbmFrame* pSbm);
 extern void AvcSbmFrameDetectOneFramePic(SbmFrame* pSbm);
 static void* ProcessThread(void* pThreadData);
@@ -154,11 +170,6 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
     int nSbmFrameBufferSize = 0;
     size_addr phyAddr,highPhyAddr,lowPhyAddr;
 
-    if(pSbm == NULL)
-    {
-        loge(" pSbm is null");
-        return -1;
-    }
 
     if(pSbmConfig == NULL)
     {
@@ -172,10 +183,17 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
         return -1;
     }
 
+#if SBM_SHOW_DETAIL_LOG
+    pSbm ->bShowLogFlag = 1;
+#endif
+    if(pSbm ->bShowLogFlag == 0)
+       pSbm ->bShowLogFlag = CdcGetConfigParamterInt("vdecoder_sbm_printf_log", 0);
+
     memcpy(&pSbm->mConfig, pSbmConfig, sizeof(SbmConfig));
 
 
-    logd("************pSbm->sbmInterface.bUseNewVeMemoryProgram=%d\n", pSbm->sbmInterface.bUseNewVeMemoryProgram);
+    logd("************pSbm->sbmInterface.bUseNewVeMemoryProgram=%d\n",
+        pSbm->sbmInterface.bUseNewVeMemoryProgram);
 
     if(pSbm->sbmInterface.bUseNewVeMemoryProgram == 1)
     {
@@ -207,12 +225,13 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
         {
             SbmFrameBufferNode* pSbmFrameBuffer = &(pSbm->pSbmFrameBuffer[i]);
             memset(pSbmFrameBuffer, 0, sizeof(SbmFrameBufferNode));
-            //pSbmFrameBuffer->pFramePic.pNaluInfoList = (NaluInfo*)malloc(DEFAULT_NALU_NUM*sizeof(NaluInfo));
-            //if(pSbmFrameBuffer->pFramePic.pNaluInfoList == NULL)
-            //{
-            //    loge("malloc for naluInfo failed");
-            //    goto ERROR;
-            //}
+            /*pSbmFrameBuffer->pFramePic.pNaluInfoList = \
+                  (NaluInfo*)malloc(DEFAULT_NALU_NUM*sizeof(NaluInfo));
+            if(pSbmFrameBuffer->pFramePic.pNaluInfoList == NULL)
+            {
+                loge("malloc for naluInfo failed");
+                goto ERROR;
+            }*/
 
             pSbmFrameBuffer->pSbmBufferManager =
             (SbmFrameBufferManager*)malloc(sizeof(SbmFrameBufferManager));
@@ -245,8 +264,10 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
             {
                 pSbmFrameBuffer->pSbmBufferManager->pPhyFrameBuffer = phyAddr;
             }
-            pSbmFrameBuffer->pSbmBufferManager->pPhyFrameBufferEnd = (u32)(phyAddr+nSbmFrameBufferSize-1);
-            FIFOEnqueue((FiFoQueueInst**)(&pSbm->pSbmFrameBufferEmptyQueue), (FiFoQueueInst*)pSbmFrameBuffer);
+            pSbmFrameBuffer->pSbmBufferManager->pPhyFrameBufferEnd = \
+                (u32)(phyAddr+nSbmFrameBufferSize-1);
+            FIFOEnqueue((FiFoQueueInst**)(&pSbm->pSbmFrameBufferEmptyQueue), \
+                (FiFoQueueInst*)pSbmFrameBuffer);
         }
     }
     else
@@ -271,7 +292,11 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
         pSbm->checkBitStreamType = HevcSbmFrameCheckBitStreamType;
         pSbm->detectOneFramePic  = HevcSbmFrameDetectOneFramePic;
     }
-
+    else if(pSbm->sbmInterface.nType == SBM_TYPE_FRAME_AVS2)
+    {
+        pSbm->checkBitStreamType = Avs2SbmFrameCheckBitStreamType;
+        pSbm->detectOneFramePic  = Avs2SbmFrameDetectOneFramePic;
+    }
     pSbm->frameFifo.pFrames = (VideoStreamDataInfo *)malloc(SBM_FRAME_FIFO_SIZE
                                                  * sizeof(VideoStreamDataInfo));
     if(pSbm->frameFifo.pFrames == NULL)
@@ -327,27 +352,9 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
         pSbm->mFramePicFifo.pFramePics[i].nMaxNaluNum = DEFAULT_NALU_NUM;
     }
 
-    if(pSbm->mConfig.bSecureVideoFlag == 1)
-    {
-        pSbm->pTmpBuffer = (char*)malloc(TMP_BUFFER_SIZE);
-        if(pSbm->pTmpBuffer == NULL)
-        {
-            loge("malloc for pTmpBuffer failed");
-            goto ERROR;
-        }
-        pSbm->nTmpBufferSize = TMP_BUFFER_SIZE;
-    }
 
-    if(pSbm->mConfig.bSecureVideoFlag == 1)
-    {
-        pSbm->pDetectBufStart = pSbm->pTmpBuffer;
-        pSbm->pDetectBufEnd   = pSbm->pTmpBuffer + pSbm->nTmpBufferSize - 1;
-    }
-    else
-    {
-        pSbm->pDetectBufStart = pSbm->pStreamBuffer;
-        pSbm->pDetectBufEnd   = pSbm->pStreamBufferEnd;
-    }
+    pSbm->pDetectBufStart = pSbm->pStreamBuffer;
+    pSbm->pDetectBufEnd   = pSbm->pStreamBufferEnd;
 
     sem_init(&pSbm->streamDataSem, 0, 0);
     sem_init(&pSbm->emptyFramePicSem, 0, 0);
@@ -371,16 +378,16 @@ int SbmFrameInit(SbmInterface* pSelf, SbmConfig* pSbmConfig)
     return 0;
 
 ERROR:
-    if(pSbm->sbmInterface.bUseNewVeMemoryProgram == 1)
+    if(pSbm)
     {
-        if(pSbmBuf)
+        if(pSbm->sbmInterface.bUseNewVeMemoryProgram == 1)
         {
-            free(pSbmBuf);
-            pSbmBuf = NULL;
-        }
+            if(pSbmBuf)
+            {
+                free(pSbmBuf);
+                pSbmBuf = NULL;
+            }
 
-        //if(pSbm)
-        //{
             if(pSbm->pSbmFrameBuffer != NULL)
             {
                 for(i=0; i<MAX_FRAME_BUFFER_NUM; i++)
@@ -401,23 +408,23 @@ ERROR:
                 free(pSbm->pSbmFrameBuffer);
                 pSbm->pSbmFrameBuffer = NULL;
             }
-        //}
-     }
-     else
-     {
-        if(pSbmBuf)
+        }
+        else
         {
-            CdcMemPfree(pSbm->mConfig.memops,pSbmBuf,
+            if(pSbmBuf)
+            {
+                CdcMemPfree(pSbm->mConfig.memops,pSbmBuf,
                         pSbm->mConfig.veOpsS, pSbm->mConfig.pVeOpsSelf);
-            pSbmBuf = NULL;
+                pSbmBuf = NULL;
+            }
         }
     }
 
-    if(pSbm->pTmpBuffer)
-        free(pSbm->pTmpBuffer);
 
     if(pSbm)
     {
+        if(pSbm->pTmpBuffer)
+            free(pSbm->pTmpBuffer);
 
         sem_destroy(&pSbm->streamDataSem);
         sem_destroy(&pSbm->emptyFramePicSem);
@@ -457,11 +464,11 @@ ERROR:
 */
 static void SbmFrameDestroy(SbmInterface* pSelf)
 {
-    int i = 0;
     SbmFrame* pSbm = (SbmFrame*)pSelf;
     logv(" sbm destroy");
     if(pSbm != NULL)
     {
+        int i = 0;
             //* send stop cmd to thread here
         if(pSbm->mq)
         {
@@ -471,7 +478,7 @@ static void SbmFrameDestroy(SbmInterface* pSelf)
             CdcMessageQueuePostMessage(pSbm->mq,&msg);
             logv("*** post quit message");
 
-            int error;
+            int* error;
             pthread_join(pSbm->mThreadId, (void**)&error);
             logv("*** pthread_join finish");
 
@@ -536,7 +543,6 @@ static void SbmFrameDestroy(SbmInterface* pSelf)
 
         if(pSbm->mFramePicFifo.pFramePics)
         {
-            int i = 0;
             for(i=0; i < MAX_FRAME_PIC_NUM; i++)
             {
                 if(pSbm->mFramePicFifo.pFramePics[i].pNaluInfoList)
@@ -864,10 +870,13 @@ static int SbmFrameAddStream(SbmInterface* pSelf, VideoStreamDataInfo *pDataInfo
         unlock(pSbm);
         return -1;
     }
+
+    #if 0
     if(pDataInfo->bValid == 0)
     {
         pDataInfo->bValid = 1;
     }
+    #endif
 
     nWritePos = pSbm->frameFifo.nWritePos;
     memcpy(&pSbm->frameFifo.pFrames[nWritePos], pDataInfo, sizeof(VideoStreamDataInfo));
@@ -937,8 +946,8 @@ static VideoStreamDataInfo* SbmFrameRequestFramePic(SbmInterface* pSelf) //* req
     {
         pSbm->mFramePicFifo.nFPReadPos = 0;
     }
-    logv("sbm request stream, pos = %d, pFrame = %p, pts = %lld",
-          pSbm->mFramePicFifo.nFPReadPos,pFramePic, pFramePic->nPts);
+    dy_log("sbm request stream, pos = %d, pFrame = %p, pts = %lld",
+          pSbm->mFramePicFifo.nFPReadPos,pFramePic, (long long int)pFramePic->nPts);
     unlock(pSbm);
     return (VideoStreamDataInfo*)pFramePic;
 }
@@ -956,6 +965,8 @@ static int SbmFrameReturnFramePic(SbmInterface* pSelf,
         loge("input error.");
         return -1;
     }
+
+    dy_log("sbm return stream, pDataInfo = %p",pDataInfo);
 
     if(lock(pSbm) != 0)
         return -1;
@@ -1011,7 +1022,7 @@ static int SbmFrameFlushFramePic(SbmInterface* pSelf,
         return -1;
     }
     nFlushPos = pSbm->mFramePicFifo.nFPFlushPos;
-    logv("the_333,sbm flush stream , pos = %d, pFrame = %p, %p",nFlushPos,
+    dy_log("sbm flush stream , pos = %d, pFrame = %p, %p",nFlushPos,
           pFramePic, &pSbm->mFramePicFifo.pFramePics[nFlushPos]);
     if(pFramePic != &pSbm->mFramePicFifo.pFramePics[nFlushPos])
     {
@@ -1048,6 +1059,43 @@ static int SbmFrameSetEos(SbmInterface* pSelf, int nEosFlag)
         return -1;
     }
     pSbm->nEosFlag = nEosFlag;
+
+    return 0;
+}
+
+static int SbmFrameUpdateDebugInfo(SbmInterface* pSelf)
+{
+    logv("SbmFrameUpdateDebugInfo");
+    SbmFrame* pSbm = (SbmFrame*)pSelf;
+    char* pDebugInfo = NULL;
+    int count = 0;
+
+    if(pSbm == NULL)
+    {
+        logw("update debug info failed");
+        return -1;
+    }
+
+    pDebugInfo = (char*)calloc(1, 10*1024);
+    if(pDebugInfo == NULL)
+    {
+        loge("malloc for pDebugInfo falied");
+        return -1;
+    }
+
+    int nBufSize = SbmFrameGetBufferSize(pSelf);
+    int nFrameNum = SbmFrameGetStreamFrameNum(pSelf);
+    int nDataSize = SbmFrameGetStreamDataSize(pSelf);
+
+    count += sprintf(pDebugInfo + count, "sbm: bufSize[%d MB], sbmType[%d], validNum[%d], \
+validSize[%d MB,%d KB,%d B]\n",nBufSize/1024/1024,pSbm->sbmInterface.nType,
+                     nFrameNum,nDataSize/1024/1024, nDataSize/1024, nDataSize);
+
+    logv("count = %d",count);
+    CdcVeProcInfoUpdate(pSbm->mConfig.veOpsS, pSbm->mConfig.pVeOpsSelf,
+                         pDebugInfo, count, 0);
+
+    free(pDebugInfo);
 
     return 0;
 }
@@ -1342,8 +1390,6 @@ int SbmFrameReturnFramePicNew(SbmInterface* pSelf,
     SbmFrame* pSbm = (SbmFrame*)pSelf;
     //FramePicInfo* pFramePicInf = NULL;
 
-    SbmFrameBufferNode* pSbmFrameBufferNode = NULL;
-
     if(pSbm->pSbmFrameBufferLastNode == NULL)
     {
         loge("*********error:pSbm->pSbmFrameBufferLastNode=NULL\n");
@@ -1446,7 +1492,7 @@ void CopySbmFrameData(SbmFrame* pSbm)
     {
         if(pthread_mutex_lock(&pSbm->pSbmFrameBufferMutex)< 0)
         {
-            abort();
+            //abort();
             return;
         }
         FIFOEnqueueToHead((FiFoQueueInst**)&pSbm->pSbmFrameBufferEmptyQueue,
@@ -1488,8 +1534,8 @@ void CopySbmFrameData(SbmFrame* pSbm)
                 (u32)(phyAddr+pPStreamManager->nFrameBufferSize-1);
         }
 
-		int validDataSize1 = 0;
-		int validDataSize2 = 0;
+        int validDataSize1 = 0;
+        int validDataSize2 = 0;
 
         if((pFramePic->pDataStartAddr+pFramePic->nlength) <= pSbm->pStreamBufferEnd)
         {
@@ -1516,8 +1562,8 @@ void CopySbmFrameData(SbmFrame* pSbm)
         pSbmFrameBufferNode->pFramePic = pFramePic;
         pSbmFrameBufferNode->pFramePic->pSbmFrameBufferManager = pPStreamManager;
 
-		int i = 0;
-		int offset = 0;
+        int i = 0;
+        int offset = 0;
         for(i=0; i<pFramePic->nCurNaluIdx; i++)
         {
             pLastDataBuf = pFramePic->pNaluInfoList[i].pDataBuf;
@@ -1538,7 +1584,7 @@ void CopySbmFrameData(SbmFrame* pSbm)
         if(pthread_mutex_lock(&pSbm->pSbmFrameBufferMutex)< 0)
         {
             loge("************error: wait the lock failed\n");
-            abort();
+            //abort();
             return;
         }
         FIFOEnqueue((FiFoQueueInst**)&pSbm->pSbmFrameBufferValidQueue,
@@ -1607,7 +1653,10 @@ static void* ProcessThread(void* pThreadData)
                    pDetectInfo->pCurFramePic = NULL;
                 }
 
-                pSbm->pWriteAddr                 = pSbm->pStreamBuffer;
+                if(pSbm->pWriteAddr == NULL)
+                {
+                    pSbm->pWriteAddr             = pSbm->pStreamBuffer;
+                }
                 pSbm->nValidDataSize             = 0;
 
                 pSbm->frameFifo.nReadPos         = 0;
@@ -1625,11 +1674,11 @@ static void* ProcessThread(void* pThreadData)
                 if(pSbm->sbmInterface.bUseNewVeMemoryProgram == 1)
                 {
                     pthread_mutex_lock(&pSbm->pSbmFrameBufferMutex);
-                    SbmFrameBufferNode* pSbmFrameBufferNode = NULL;
+                    //SbmFrameBufferNode* pSbmFrameBufferNode = NULL;
                     while(1)
                     {
-                        pSbmFrameBufferNode =                \
-                            (SbmFrameBufferNode*)FIFODequeue((FiFoQueueInst**)&pSbm->pSbmFrameBufferValidQueue);
+                        SbmFrameBufferNode* pSbmFrameBufferNode = (SbmFrameBufferNode*)FIFODequeue(
+                            (FiFoQueueInst**)&pSbm->pSbmFrameBufferValidQueue);
                         if(pSbmFrameBufferNode != NULL)
                         {
                             FIFOEnqueue((FiFoQueueInst**)&pSbm->pSbmFrameBufferEmptyQueue,
@@ -1694,6 +1743,7 @@ SbmInterface* GetSbmInterfaceFrame(int nType)
     pSbmFrame->sbmInterface.bUseNewVeMemoryProgram = 0;
 #endif
     pSbmFrame->sbmInterface.setEos            = SbmFrameSetEos;
+    pSbmFrame->sbmInterface.updateProcInfo   = SbmFrameUpdateDebugInfo;
 
     pSbmFrame->sbmInterface.nType = nType;
 
@@ -1711,14 +1761,15 @@ SbmInterface* GetSbmInterface(int nType)
         }
         case SBM_TYPE_FRAME:
         case SBM_TYPE_FRAME_AVC:
+        case SBM_TYPE_FRAME_AVS2:
         {
             return GetSbmInterfaceFrame(nType);
         }
         default:
-         {
+        {
             loge("not support the sbm interface type = %d",nType);
             return NULL;
-         }
+        }
     }
     return NULL;
 }

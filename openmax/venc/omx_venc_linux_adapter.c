@@ -86,13 +86,191 @@ OMX_ERRORTYPE setDefaultParameter(AwOmxVenc* impl, OMX_IN OMX_INDEXTYPE eParamIn
     return eError;
 }
 
+int parseEncInputBuffer(AwOmxVenc *impl,
+                                      long long aw_buf_id,
+                                      int share_fd,
+                                      unsigned long *phy_addr)
+{
+    int i;
+    int ret;
+    aw_ion_user_handle_t ion_handle;
+
+    for(i=0; i<NUM_MAX_IN_BUFFERS; i++)
+    {
+        //parse a new share fd
+        if(-1 == impl->mInputBufInfo[i].nAwBufId)
+        {
+            //get ion buffer fd
+            logd("aw buf id: %p. share_fd: 0x%x.",(void*)aw_buf_id, share_fd);
+            impl->mInputBufInfo[i].nAwBufId = aw_buf_id;
+            if (!CdcIonIsLegacy(impl->mIonFd))
+            {
+                impl->mInputBufInfo[i].handle_ion = ION_USER_HANDLE_INIT_VALUE;
+                impl->mInputBufInfo[i].nShareFd = share_fd;
+                impl->mInputBufInfo[i].nBufFd = share_fd;
+            }
+            else
+            {
+                //get ion buffer handle
+                ret = CdcIonImport(impl->mIonFd, share_fd, &ion_handle);
+                if(ret < 0)
+                {
+                    loge("use CdcIonImport get ion_handle error\n");
+                    return -1;
+                }
+                impl->mInputBufInfo[i].handle_ion = ion_handle;
+                impl->mInputBufInfo[i].nShareFd = share_fd;
+
+                if(impl->mIonFd > 0)
+                    ret = CdcIonMap(impl->mIonFd, (uintptr_t)ion_handle);
+                else
+                    loge("ion not open.");
+                if(ret < 0)
+                {
+                    loge("use CdcIonImport get ion_handle error\n");
+                    return -1;
+                }
+                impl->mInputBufInfo[i].nBufFd = ret;
+            }
+
+            //get phy address
+            if(CdcIonGetMemType() == MEMORY_IOMMU)//TODO: Not test yet!!!!
+            {
+                struct user_iommu_param sIommuBuf;
+                sIommuBuf.fd = impl->mInputBufInfo[i].nBufFd;
+                VideoEncoderGetVeIommuAddr(impl->m_encoder, &sIommuBuf);
+                impl->mInputBufInfo[i].nBufPhyAddr = (unsigned long)sIommuBuf.iommu_addr;
+            }
+            else
+            {
+                impl->mInputBufInfo[i].nBufPhyAddr = CdcIonGetPhyAddr(impl->mIonFd, ion_handle);
+            }
+            break;
+        }
+        //get already parsed share fd's index
+        else if(aw_buf_id == impl->mInputBufInfo[i].nAwBufId)
+        {
+            break;
+        }
+    }
+    if(NUM_MAX_IN_BUFFERS == i)
+    {
+        loge("the omx_venc inputBuffer num is bigger than NUM_MAX_IN_BUFFERS[%d]\n",
+                                                    NUM_MAX_IN_BUFFERS);
+        return -1;
+    }
+
+    *phy_addr = impl->mInputBufInfo[i].nBufPhyAddr - impl->mPhyOffset;
+    logv("mInputBufInfo[%d], nShareFd [%d], nBufPhyAddr [%lx], handle [%lx], nBufFd [%d]",
+                                            i,
+                                            impl->mInputBufInfo[i].nShareFd,
+                                            impl->mInputBufInfo[i].nBufPhyAddr,
+                                            (long)impl->mInputBufInfo[i].handle_ion,
+                                            impl->mInputBufInfo[i].nBufFd);
+    return 0;
+}
+
 void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
                                     VencInputBuffer* sInputBuffer)
 {
-    CEDARC_UNUSE(impl);
-    CEDARC_UNUSE(pInBufHdr);
-    CEDARC_UNUSE(sInputBuffer);
-    loge("getAndAddInputBuffer: do not support metadata input buffer");
+    OmxPrivateBuffer sOmxInPrivateBuffer;
+    unsigned long phyaddress = 0;
+    OMX_U32 nFdOffset = 0;
+
+    memset(&sOmxInPrivateBuffer, 0, sizeof(OmxPrivateBuffer));
+    if(impl->m_useMetaDataInBufferMode == META_AND_RAW_DATA_IN_BUFFER)
+    {
+        nFdOffset = impl->m_sInPortDefType.format.video.nFrameHeight *
+            impl->m_sInPortDefType.format.video.nFrameWidth * 3 / 2;
+        memcpy(&sOmxInPrivateBuffer.nShareBufFd, pInBufHdr->pBuffer + pInBufHdr->nOffset + nFdOffset,
+            sizeof(int));
+        parseEncInputBuffer(impl, (long long)sOmxInPrivateBuffer.nShareBufFd,
+        sOmxInPrivateBuffer.nShareBufFd, &phyaddress);
+    }
+    else if(impl->m_useMetaDataInBufferMode == META_DATA_IN_BUFFER)
+    {
+        memcpy(&sOmxInPrivateBuffer, pInBufHdr->pBuffer + pInBufHdr->nOffset,
+            sizeof(OmxPrivateBuffer));
+        parseEncInputBuffer(impl, (long long)sOmxInPrivateBuffer.nShareBufFd,
+        sOmxInPrivateBuffer.nShareBufFd, &phyaddress);
+    }
+    else if(impl->m_useMetaDataInBufferMode == RAW_DATA_IN_BUFFER)//Ony okay for copy mode. Since pBuffer addr change.
+    {
+        OMX_U8* pVirAddr =  pInBufHdr->pBuffer;
+        OMX_U32 nPhyOffset = 0x40000000;
+        sInputBuffer->pAddrVirY = (unsigned char*) pVirAddr;
+        sInputBuffer->pAddrVirC = sInputBuffer->pAddrVirY +
+                impl->m_sInPortDefType.format.video.nStride *
+                impl->m_sInPortDefType.format.video.nFrameHeight;
+        phyaddress = (unsigned long)CdcMemGetPhysicAddressCpu(impl->memops, pVirAddr);
+        phyaddress -= nPhyOffset;
+    }
+    else
+    {
+        loge("invalid useMetaDataInBuffer mode [%ld].", impl->m_useMetaDataInBufferMode);
+    }
+
+    sInputBuffer->pAddrPhyY = (unsigned char *)phyaddress;
+    sInputBuffer->pAddrPhyC = sInputBuffer->pAddrPhyY +
+            impl->m_sInPortDefType.format.video.nStride *
+            impl->m_sInPortDefType.format.video.nFrameHeight;
+
+    logv("Mode: %ld. pBuffer: %p. offset: %ld. Fd offset: %ld. share fd: %d. phyYBufAddr : %p.",
+        impl->m_useMetaDataInBufferMode, pInBufHdr->pBuffer, pInBufHdr->nOffset, nFdOffset,
+        sOmxInPrivateBuffer.nShareBufFd, sInputBuffer->pAddrPhyY);
+
+    //* clear flag
+    sInputBuffer->nFlag = 0;
+    sInputBuffer->nPts = pInBufHdr->nTimeStamp;
+    sInputBuffer->nID = (unsigned long)pInBufHdr;
+
+    if (pInBufHdr->nFlags & OMX_BUFFERFLAG_EOS)
+    {
+        sInputBuffer->nFlag |= VENC_BUFFERFLAG_EOS;
+    }
+
+    if(sOmxInPrivateBuffer.bEnableCrop)
+    {
+        sInputBuffer->bEnableCorp = 1;
+        sInputBuffer->sCropInfo.nLeft = sOmxInPrivateBuffer.nLeft;
+        sInputBuffer->sCropInfo.nWidth = sOmxInPrivateBuffer.nWidth;
+        sInputBuffer->sCropInfo.nTop = sOmxInPrivateBuffer.nTop;
+        sInputBuffer->sCropInfo.nHeight = sOmxInPrivateBuffer.nHeight;
+        logv("Enbale crop:%d, Left %d, Width %d, Top %d, Height %d.",
+            sInputBuffer->bEnableCorp,
+            sInputBuffer->sCropInfo.nLeft, sInputBuffer->sCropInfo.nWidth,
+            sInputBuffer->sCropInfo.nTop, sInputBuffer->sCropInfo.nHeight);
+    }
+    if (impl->mVideoExtParams.bEnableCropping)
+    {
+        if (impl->mVideoExtParams.ui16CropLeft ||
+             impl->mVideoExtParams.ui16CropTop)
+        {
+            sInputBuffer->bEnableCorp = 1;
+            sInputBuffer->sCropInfo.nLeft =
+                impl->mVideoExtParams.ui16CropLeft;
+            sInputBuffer->sCropInfo.nWidth =
+                impl->m_sOutPortDefType.format.video.nFrameWidth -
+                impl->mVideoExtParams.ui16CropLeft -
+                impl->mVideoExtParams.ui16CropRight;
+            sInputBuffer->sCropInfo.nTop =
+                impl->mVideoExtParams.ui16CropTop;
+            sInputBuffer->sCropInfo.nHeight =
+                impl->m_sOutPortDefType.format.video.nFrameHeight -
+                impl->mVideoExtParams.ui16CropTop -
+                impl->mVideoExtParams.ui16CropBottom;
+        }
+    }
+
+    int result = AddOneInputBuffer(impl->m_encoder, sInputBuffer);
+    if (result!=0)
+    {
+        impl->mInputBufferStep = OMX_VENC_STEP_ADD_BUFFER_TO_ENC;
+    }
+    else
+    {
+        impl->mInputBufferStep = OMX_VENC_STEP_GET_INPUTBUFFER;
+    }
 }
 
 void getInputBufferFromBufHdr (AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
@@ -146,31 +324,31 @@ void determineVencColorFormat(AwOmxVenc* impl)
     {
         case OMX_COLOR_FormatYUV420SemiPlanar:
         {
-            OMX_LOGD("color format: VENC_PIXEL_YUV420SP/NV12");
+            logd("color format: VENC_PIXEL_YUV420SP/NV12");
             impl->m_vencColorFormat = VENC_PIXEL_YUV420SP;
             break;
         }
         case OMX_COLOR_FormatYVU420Planar:
         {
-            OMX_LOGD("color format: VENC_PIXEL_YVU420P/YV12");
+            logd("color format: VENC_PIXEL_YVU420P/YV12");
             impl->m_vencColorFormat = VENC_PIXEL_YVU420P;
             break;
         }
         case OMX_COLOR_FormatYVU420SemiPlanar:
         {
-            OMX_LOGD("color format: VENC_PIXEL_YVU420SP/NV21");
+            logd("color format: VENC_PIXEL_YVU420SP/NV21");
             impl->m_vencColorFormat = VENC_PIXEL_YVU420SP;
             break;
         }
         case OMX_COLOR_FormatYUV420Planar:
         {
-            OMX_LOGD("color format: VENC_PIXEL_YUV420P/I420");
+            logd("color format: VENC_PIXEL_YUV420P/I420");
             impl->m_vencColorFormat = VENC_PIXEL_YUV420P;
             break;
         }
         default:
         {
-            logw("determine none format 0x%x!!!!!!!!!!!", impl->m_sInPortFormatType.eColorFormat);
+            logw("determine none format 0x%x!!!!", impl->m_sInPortFormatType.eColorFormat);
             break;
         }
 
@@ -235,7 +413,7 @@ int deparseEncInputBuffer(int nIonFd,
 void updateOmxDebugFlag(AwOmxVenc* impl)
 {
     char* envchar = getenv("DEBUG_TYPE");
-    OMX_LOGD("DEBUG_TYPE is %s.", envchar);
+    logd("DEBUG_TYPE is %s.", envchar);
     if(envchar)
     {
         char* debugType = "SAVE_BIT";
@@ -266,3 +444,7 @@ void updateOmxDebugFlag(AwOmxVenc* impl)
     #endif
 }
 
+OMX_U32 getFrameRateFps(OMX_U32 nFramerate)
+{
+    return nFramerate;
+}

@@ -79,7 +79,7 @@ int parseEncInputBuffer(AwOmxVenc *impl,
             ret = CdcIonImport(impl->mIonFd, share_fd, &ion_handle);
             if(ret < 0)
             {
-                OMX_LOGE("use CdcIonImport get ion_handle error\n");
+                loge("use CdcIonImport get ion_handle error\n");
                 return -1;
             }
             impl->mInputBufInfo[i].handle_ion = ion_handle;
@@ -89,7 +89,7 @@ int parseEncInputBuffer(AwOmxVenc *impl,
             ret = CdcIonGetFd(impl->mIonFd, (uintptr_t)ion_handle);
             if(ret < 0)
             {
-                OMX_LOGE("use CdcIonImport get ion_handle error\n");
+                loge("use CdcIonImport get ion_handle error\n");
                 return -1;
             }
             impl->mInputBufInfo[i].nBufFd = ret;
@@ -115,7 +115,7 @@ int parseEncInputBuffer(AwOmxVenc *impl,
     }
     if(NUM_MAX_IN_BUFFERS == i)
     {
-        OMX_LOGE("the omx_venc inputBuffer num is bigger than NUM_MAX_IN_BUFFERS[%d]\n",
+        loge("the omx_venc inputBuffer num is bigger than NUM_MAX_IN_BUFFERS[%d]\n",
                                                     NUM_MAX_IN_BUFFERS);
         return -1;
     }
@@ -156,7 +156,7 @@ int deparseEncInputBuffer(int nIonFd,
                 ret = CdcIonClose(p->nBufFd);
                 if(ret < 0)
                 {
-                    OMX_LOGE("CdcIonClose close buf fd error\n");
+                    loge("CdcIonClose close buf fd error\n");
                     return -1;
                 }
             }
@@ -167,7 +167,7 @@ int deparseEncInputBuffer(int nIonFd,
                 ret = CdcIonFree(nIonFd, p->handle_ion);
                 if(ret < 0)
                 {
-                    OMX_LOGE("CdcIonFree free ion_handle error\n");
+                    loge("CdcIonFree free ion_handle error\n");
                     return -1;
                 }
             }
@@ -253,7 +253,7 @@ OMX_ERRORTYPE getDefaultParameter(AwOmxVenc* impl, OMX_IN OMX_INDEXTYPE eParamIn
                 }
                 default:
                 {
-                    OMX_LOGE("get_parameter: unknown param %p\n", pParamData);
+                    loge("get_parameter: unknown param %p\n", pParamData);
                     eError = OMX_ErrorUnsupportedIndex;
                     break;
                 }
@@ -374,7 +374,7 @@ OMX_ERRORTYPE setDefaultParameter(AwOmxVenc* impl, OMX_IN OMX_INDEXTYPE eParamIn
                 }
                 default:
                 {
-                    OMX_LOGE("set_parameter: unknown param %x\n", eParamIndex);
+                    loge("set_parameter: unknown param %x\n", eParamIndex);
                     eError = OMX_ErrorUnsupportedIndex;
                     break;
                 }
@@ -401,12 +401,12 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
     if(buffer_type == kMetadataBufferTypeGrallocSource)
 #endif
     {
-        if (buffer_type == kMetadataBufferTypeGrallocSource)
+#ifdef CONF_NOUGAT_AND_NEWER
+	if (buffer_type == kMetadataBufferTypeGrallocSource)
         {
             bufferHanle = *(buffer_handle_t*)(pInBufHdr->pBuffer +
                                               pInBufHdr->nOffset + 4);
         }
-#ifdef CONF_NOUGAT_AND_NEWER
         else if(buffer_type == kMetadataBufferTypeANWBuffer)
         {
             VideoNativeMetadata &nativeMeta = \
@@ -422,7 +422,7 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
                 nativeMeta.nFenceFd = -1;
                 status_t err = fence->wait(FENCE_TIMEOUT_MS);
                 if (err != OK) {
-                    AOMX_LOGE("Timed out waiting on input fence");
+                    loge("Timed out waiting on input fence");
                     //return NULL;
                 }
             }
@@ -436,16 +436,19 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
             (native_handle_t *)nativeHandleMeta.pHandle;
             bufferHanle = (buffer_handle_t)nativeHandle;
         }
+#else
+	bufferHanle = *(buffer_handle_t*)(pInBufHdr->pBuffer +
+                                              pInBufHdr->nOffset + 4);
 #endif
         if (impl->m_sInPortFormatType.eColorFormat !=
             OMX_COLOR_FormatAndroidOpaque)
         {
-            OMX_LOGW("do not support this input format: %d",
+            logw("do not support this input format: %d",
                  impl->m_sInPortFormatType.eColorFormat);
         }
 
         if(bufferHanle == NULL){
-            OMX_LOGE("input buffer handle is null\n");
+            loge("input buffer handle is null\n");
         }else{
         }
         if (bufferHanle)
@@ -489,7 +492,7 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
                 }
                 default:
                 {
-                   OMX_LOGW("do not support this input format [0x%x]", colorFormat);
+                   logw("do not support this input format [0x%x]", colorFormat);
                     break;
                 }
             }
@@ -504,17 +507,17 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
                                             share_fd,
                                             &phyaddress);
                 if(ret < 0)
-                    OMX_LOGE("parseEncInputBuffer error\n");
+                    loge("parseEncInputBuffer error\n");
             }
             else
             {
-                OMX_LOGE("ion_open fail");
+                loge("ion_open fail");
             }
 
         }
         else
         {
-            OMX_LOGE("input bufferHanle is null");
+            loge("input bufferHanle is null");
         }
 
         logv("phyaddress: %lx", phyaddress);
@@ -531,7 +534,7 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
     {
         if (buffer_type != kMetadataBufferTypeCameraSource)
         {
-            OMX_LOGW("skip this input buffer, error buffer type: %d",
+            logw("skip this input buffer, error buffer type: %d",
                  buffer_type);
             /*impl->m_Callbacks.EmptyBufferDone(&impl->base.mOmxComp,
                                                impl->m_pAppData,
@@ -551,7 +554,7 @@ void getAndAddInputBuffer(AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
                     share_fd,
                     &phyaddress);
             if(ret < 0)
-                OMX_LOGE("parseEncInputBuffer error\n");
+                loge("parseEncInputBuffer error\n");
 
             sInputBuffer->pAddrPhyY = (unsigned char*)phyaddress;
             sInputBuffer->pAddrPhyC = sInputBuffer->pAddrPhyY +
@@ -717,7 +720,7 @@ void getInputBufferFromBufHdr (AwOmxVenc* impl, OMX_BUFFERHEADERTYPE* pInBufHdr,
     }
     else
     {
-        OMX_LOGE("saving picture failed: open file error, frame number = %lu", impl->m_nSavePicCount);
+        loge("saving picture failed: open file error, frame number = %lu", impl->m_nSavePicCount);
     }
 #endif
 
@@ -816,6 +819,9 @@ void updateOmxDebugFlag(AwOmxVenc* impl)
     #if PRINTF_FRAME_SIZE
     impl->bShowFrameSizeFlag = OMX_TRUE;
     #endif
-
 }
 
+OMX_U32 getFrameRateFps(OMX_U32 nFramerate)
+{
+    return nFramerate >> 16;
+}

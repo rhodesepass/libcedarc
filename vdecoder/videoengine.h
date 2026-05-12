@@ -44,6 +44,7 @@ H265_DECODER_NEEDED_FRAME_NUM_MINUS_REF (2)
 #define H264_DECODER_NEEDED_FRAME_NUM_MINUS_REF (1+0)
 #define H264_DISP_NEEDED_FRAME_NUM_SCALE_DOWN (8+0)
 #define H265_DECODER_NEEDED_FRAME_NUM_MINUS_REF (3+0)
+#define AVS2_DECODER_NEEDED_FRAME_NUM (2+0)
 /******************* decoder const fbm buffer end  *********************/
 
 typedef struct DECODERINTERFACE DecoderInterface;
@@ -69,6 +70,7 @@ struct DECODERINTERFACE
                              int nHeightTh,
                              int nHorizonScaleRatio,
                              int nVerticalScaleRatio);
+    int(*SetRotateInfo)(DecoderInterface* pSelf, s32 nDegree);
     int(*SetPerformCmd)(DecoderInterface* pSelf,
                         enum EVDECODERSETPERFORMCMD performCmd);
     int(*GetPerformInfo)(DecoderInterface* pSelf,
@@ -143,3 +145,4 @@ int VideoEngineReopen(VideoEngine* pVideoEngine,
                             VConfig* pVConfig, VideoStreamInfo* pVideoInfo);
 
 #endif
+

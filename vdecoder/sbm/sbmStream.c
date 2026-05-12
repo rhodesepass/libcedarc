@@ -21,7 +21,10 @@
 
 //#include "secureMemoryAdapter.h"
 
-#include "log.h"
+#include "cdc_log.h"
+
+//* should include other  '*.h'  before CdcMalloc.h
+#include "CdcMalloc.h"
 
 #define SBM_FRAME_FIFO_SIZE (2048)  //* store 2048 frames of bitstream data at maximum.
 
@@ -212,7 +215,10 @@ void SbmStreamReset(SbmInterface* pSelf)
     if(lock(pSbm) != 0)
         return;
 
-    pSbm->pWriteAddr                 = pSbm->pStreamBuffer;
+    if(pSbm->pWriteAddr == NULL)
+    {
+        pSbm->pWriteAddr                 = pSbm->pStreamBuffer;
+    }
     pSbm->nValidDataSize             = 0;
 
     pSbm->frameFifo.nReadPos         = 0;
@@ -496,10 +502,13 @@ int SbmStreamAddStream(SbmInterface* pSelf, VideoStreamDataInfo *pDataInfo)
         unlock(pSbm);
         return -1;
     }
+
+    #if 0
     if(pDataInfo->bValid == 0)
     {
         pDataInfo->bValid = 1;
     }
+    #endif
 
     nWritePos = pSbm->frameFifo.nWritePos;
     memcpy(&pSbm->frameFifo.pFrames[nWritePos], pDataInfo, sizeof(VideoStreamDataInfo));
@@ -714,6 +723,45 @@ static int SbmStreamSetEos(SbmInterface* pSelf, int nEosFlag)
     return 0;
 }
 
+
+static int SbmStreamUpdateDebugInfo(SbmInterface* pSelf)
+{
+    logv("SbmStreamUpdateDebugInfo");
+    SbmStream* pSbm = (SbmStream*)pSelf;
+    char* pDebugInfo = NULL;
+    int count = 0;
+
+    if(pSbm == NULL)
+    {
+        logw("update debug info failed");
+        return -1;
+    }
+
+    pDebugInfo = (char*)calloc(1, 10*1024);
+    if(pDebugInfo == NULL)
+    {
+        loge("malloc for pDebugInfo falied");
+        return -1;
+    }
+
+    int nBufSize = SbmStreamGetBufferSize(pSelf);
+    int nFrameNum = SbmStreamGetStreamFrameNum(pSelf);
+    int nDataSize = SbmStreamGetStreamDataSize(pSelf);
+
+    count += sprintf(pDebugInfo + count, "sbm: bufSize[%d MB], sbmType[%d], validNum[%d], \
+validSize[%d MB,%d KB,%d B]\n",nBufSize/1024/1024,pSbm->sbmInterface.nType,
+                     nFrameNum,nDataSize/1024/1024, nDataSize/1024, nDataSize);
+
+    logv("count = %d",count);
+    CdcVeProcInfoUpdate(pSbm->mConfig.veOpsS, pSbm->mConfig.pVeOpsSelf,
+                         pDebugInfo, count, 0);
+
+    free(pDebugInfo);
+
+    return 0;
+}
+
+
 static int lock(SbmStream *pSbm)
 {
     if(pthread_mutex_lock(&pSbm->mutex) != 0)
@@ -756,8 +804,10 @@ SbmInterface* GetSbmInterfaceStream()
     pSbmStream->sbmInterface.returnStream      = SbmStreamReturnStream;
     pSbmStream->sbmInterface.flushStream       = SbmStreamFlushStream;
     pSbmStream->sbmInterface.setEos            = SbmStreamSetEos;
+    pSbmStream->sbmInterface.updateProcInfo    = SbmStreamUpdateDebugInfo;
 
     pSbmStream->sbmInterface.nType = SBM_TYPE_STREAM;
     pSbmStream->sbmInterface.bUseNewVeMemoryProgram = 0;
     return &pSbmStream->sbmInterface;
 }
+

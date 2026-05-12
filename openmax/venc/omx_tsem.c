@@ -17,7 +17,7 @@ extern "C" {
 #include <sys/time.h>
 #include <errno.h>
 #include "omx_tsem.h"
-#include "log.h"
+#include "cdc_log.h"
 
 /** Initializes the semaphore at a given value
  *

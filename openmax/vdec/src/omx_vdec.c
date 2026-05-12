@@ -1,5 +1,5 @@
 #define LOG_TAG "omx_vdec"
-#include "log.h"
+#include "cdc_log.h"
 
 #include "omx_vdec.h"
 #include "omx_pub_def.h"
@@ -17,7 +17,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.mjpeg", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
         strncpy((char *)impl->m_cRole, "video_decoder.mjpeg", OMX_MAX_STRINGNAME_SIZE);
@@ -27,7 +27,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.mpeg1", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -38,7 +38,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.mpeg2", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -49,7 +49,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.mpeg4", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -61,7 +61,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.msmpeg4v1", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -73,7 +73,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.msmpeg4v2", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -86,7 +86,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.msmpeg4v3", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -98,7 +98,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.divx4", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -110,7 +110,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.rx", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -122,7 +122,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.avs", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -134,7 +134,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.divx", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -145,7 +145,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.xvid", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -156,7 +156,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.h263", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -165,9 +165,10 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     }
     else if(!strncmp((char*)impl->m_cName, "OMX.allwinner.video.decoder.s263", OMX_MAX_STRINGNAME_SIZE))
     {
-        if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.s263", OMX_MAX_STRINGNAME_SIZE))
+        if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.s263", OMX_MAX_STRINGNAME_SIZE)
+           && strncmp((const char*)srcRole,"video_decoder.flv1", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -178,7 +179,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.rxg2", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -189,7 +190,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.wmv1", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -200,7 +201,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.wmv2", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -209,9 +210,10 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     }
     else if(!strncmp((char*)impl->m_cName, "OMX.allwinner.video.decoder.vc1", OMX_MAX_STRINGNAME_SIZE))
     {
-        if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.vc1", OMX_MAX_STRINGNAME_SIZE))
+        if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.vc1", OMX_MAX_STRINGNAME_SIZE)
+                && strncmp((const char*)srcRole,"video_decoder.wmv", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -222,7 +224,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.vp6", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -233,7 +235,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.vp8", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -244,7 +246,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.vp9", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -256,22 +258,23 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.avc", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
         strncpy((char *)impl->m_cRole, "video_decoder.avc", OMX_MAX_STRINGNAME_SIZE);
         impl->m_eCompressionFormat       = OMX_VIDEO_CodingAVC;
-
-#if(PLATFORM_SURPPORT_SECURE_OS == 1)
-        //impl->mIsSecureVideoFlag         = OMX_TRUE;
-#endif
+        #if(PLATFORM_SURPPORT_SECURE_OS == 1)
+        impl->bIsSecureVideoFlag = 1;
+        #else
+        loge("This platform does not support secure video playback");
+        #endif
     }
     else if(!strncmp((char*)impl->m_cName, "OMX.allwinner.video.decoder.avc", OMX_MAX_STRINGNAME_SIZE))
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.avc", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -283,22 +286,23 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.hevc", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
         strncpy((char *)impl->m_cRole, "video_decoder.hevc", OMX_MAX_STRINGNAME_SIZE);
         impl->m_eCompressionFormat       = OMX_VIDEO_CodingHEVC;
-
-#if(PLATFORM_SURPPORT_SECURE_OS == 1)
-        //impl->mIsSecureVideoFlag         = OMX_TRUE;
-#endif
+        #if(PLATFORM_SURPPORT_SECURE_OS == 1)
+        impl->bIsSecureVideoFlag = 1;
+        #else
+        loge("This platform does not support secure video playback");
+        #endif
     }
     else if(!strncmp((char*)impl->m_cName, "OMX.allwinner.video.decoder.hevc", OMX_MAX_STRINGNAME_SIZE))
     {
         if(srcRole != NULL && strncmp((const char*)srcRole,"video_decoder.hevc", OMX_MAX_STRINGNAME_SIZE))
         {
-            OMX_LOGE("Setparameter: unknown Index %s\n", srcRole);
+            loge("Setparameter: unknown Index %s\n", srcRole);
             return OMX_ErrorUnsupportedSetting;
         }
 
@@ -307,7 +311,7 @@ static OMX_ERRORTYPE omxSetRole(AwOmxVdec* impl, const OMX_U8* srcRole)
     }
     else
     {
-        OMX_LOGE("\nERROR:Unknown Component\n");
+        loge("\nERROR:Unknown Component\n");
         err = OMX_ErrorInvalidComponentName;
     }
     return err;
@@ -355,7 +359,7 @@ static inline void postMessage(CdcMessageQueue* msgHandle, AW_OMX_MSG_TYPE type,
 
 static void controlSetState(AwOmxVdec* impl, OMX_STATETYPE target_state)
 {
-    OMX_LOGD("current state:%s, target state:%s",
+    logd("current state:%s, target state:%s",
         OmxState2String(impl->m_state), OmxState2String(target_state));
     if (impl->m_state == target_state)
     {
@@ -376,7 +380,7 @@ static void controlSetState(AwOmxVdec* impl, OMX_STATETYPE target_state)
         int ret = impl->m_StateTransitTable[toIndex(impl->m_state)][toIndex(target_state)](impl);
         if(ret != -1)
         {
-            OMX_LOGD("Transit current state:%s --> target state:%s --OK!",
+            logd("Transit current state:%s --> target state:%s --OK!",
                  OmxState2String(impl->m_state), OmxState2String(target_state));
             impl->m_state = target_state;
             impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
@@ -385,13 +389,13 @@ static void controlSetState(AwOmxVdec* impl, OMX_STATETYPE target_state)
         }
         else
         {
-            OMX_LOGW("Transit current state:%s --> target state:%s --Failed!",
+            logw("Transit current state:%s --> target state:%s --Failed!",
                  OmxState2String(impl->m_state), OmxState2String(target_state));
         }
     }
     else
     {
-        OMX_LOGE("Transit current state:%s --> target state:%s --Invalid!",
+        loge("Transit current state:%s --> target state:%s --Invalid!",
              OmxState2String(impl->m_state), OmxState2String(target_state));
         impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
                                         OMX_EventError, OMX_ErrorIncorrectStateTransition,
@@ -401,7 +405,7 @@ static void controlSetState(AwOmxVdec* impl, OMX_STATETYPE target_state)
 
 static inline void controlFlush(AwOmxVdec* impl, OMX_U32 portIdx)
 {
-    OMX_LOGD(" flush command, portIdx:%lu", portIdx);
+    logd(" flush command, portIdx:%lu", portIdx);
     impl->m_InputNum  = 0;
     impl->m_OutputNum = 0;
     if (portIdx == kInputPortIndex || portIdx == OMX_ALL)
@@ -428,7 +432,7 @@ static inline void controlStopPort(AwOmxVdec* impl, OMX_U32 portIdx)
     OMX_U32 nTimeout = 0x0;
     OMX_PARAM_PORTDEFINITIONTYPE* inDef  = getPortDef(impl->m_InPort);
     OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(impl->m_OutPort);
-    OMX_LOGD("gqy****stop port****, portIdx:%lu", portIdx);
+    logd("gqy****stop port****, portIdx:%lu", portIdx);
     if (portIdx == kInputPortIndex || portIdx == OMX_ALL)
     {
         doFlushPortBuffer(impl->m_InPort);
@@ -478,7 +482,7 @@ static inline void controlStopPort(AwOmxVdec* impl, OMX_U32 portIdx)
         //* sleep 60s here, or some gts not pass when the network is slow
         if (nTimeout++ > (nPerSecond*60))
         {
-            OMX_LOGD("callback timeout when stop port, nTimeout = %lu s",nTimeout/100);
+            logd("callback timeout when stop port, nTimeout = %lu s",nTimeout/100);
             impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
                                             OMX_EventError,
                                             OMX_ErrorPortUnresponsiveDuringDeallocation, 0 , NULL);
@@ -487,7 +491,7 @@ static inline void controlStopPort(AwOmxVdec* impl, OMX_U32 portIdx)
         //* printf the wait time per 1s
         if(nTimeout%(nPerSecond) == 0)
         {
-            OMX_LOGD("we had sleep %lu s here",nTimeout/100);
+            logd("we had sleep %lu s here",nTimeout/100);
         }
         usleep(10*1000);
     }
@@ -496,7 +500,7 @@ static inline void controlStopPort(AwOmxVdec* impl, OMX_U32 portIdx)
 
 static inline void controlRestartPort(AwOmxVdec* impl, OMX_U32 portIdx)
 {
-    OMX_LOGD(" restart port command. portIdx:%lx,m_state:%s",
+    logd(" restart port command. portIdx:%lx,m_state:%s",
              portIdx, OmxState2String(impl->m_state));
     OMX_U32 nTimeout = 0x0;
     OMX_PARAM_PORTDEFINITIONTYPE* inDef  = getPortDef(impl->m_InPort);
@@ -558,7 +562,7 @@ static int doStateWaitforResources2Idle(AwOmxVdec* impl)
     OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(impl->m_OutPort);
     while (1)
     {
-       OMX_LOGD("bEnabled[%d],[%d],bPopulated[%d],[%d]",
+       logd("bEnabled[%d],[%d],bPopulated[%d],[%d]",
              inDef->bEnabled,   outDef->bEnabled,
              inDef->bPopulated, outDef->bPopulated);
        //*Ports have to be populated before transition completes
@@ -575,7 +579,7 @@ static int doStateWaitforResources2Idle(AwOmxVdec* impl)
            impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
                                            OMX_EventError, OMX_ErrorInsufficientResources,
                                            0 , NULL);
-           OMX_LOGW("Idle transition failed\n");
+           logw("Idle transition failed\n");
            return -1;
        }
        usleep(OMX_TIMEOUT*1000);
@@ -598,12 +602,17 @@ static int doStateWaitforResources2Loaded(AwOmxVdec* impl)
             //* TODO.
             break;
         }
+        if(!impl->m_InPort->bPopulated && !impl->m_OutPort->bPopulated)
+        {
+            logw("Port definition bPopulated flag wrong when to loaded state.");
+            break;
+        }
         else if (nTimeout++ > OMX_MAX_TIMEOUTS)
         {
             impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
                                             OMX_EventError, OMX_ErrorInsufficientResources,
                                             0 , NULL);
-            OMX_LOGW("Transition to loaded failed\n");
+            logw("Transition to loaded failed\n");
             return -1;
         }
 
@@ -614,6 +623,12 @@ static int doStateWaitforResources2Loaded(AwOmxVdec* impl)
 
 static int doStateIdle2Loaded(AwOmxVdec* impl)
 {
+    if(impl->bIsSecureVideoFlag)
+    {
+        OmxVdecoderClose(impl->pDec);
+        impl->bHadInitDecoderFlag = OMX_FALSE;
+    }
+
     return doStateWaitforResources2Loaded(impl);
 }
 
@@ -626,8 +641,15 @@ static int doStateIdle2Executing(AwOmxVdec* impl)
 static int doStateLoaded2Idle(AwOmxVdec* impl)
 {
     CEDARC_UNUSE(impl);
-    //*TODO
-    //secure
+
+    if(impl->bIsSecureVideoFlag)
+    {
+        if(0 == OmxVdecoderPrepare(impl->pDec))
+        {
+            impl->bHadInitDecoderFlag = OMX_TRUE;
+            postMessage(impl->mqMsgHandle, AW_OMX_MSG_START,0);
+        }
+    }
     return doStateWaitforResources2Idle(impl);
 
 }
@@ -656,10 +678,14 @@ static int doStateExecuting2Idle(AwOmxVdec* impl)
 
     doFlushPortBuffer(impl->m_InPort);
     doFlushPortBuffer(impl->m_OutPort);
-
-    OmxVdecoderClose(impl->pDec);
-    impl->bHadInitDecoderFlag = OMX_FALSE;
     OmxVdecoderStandbyBuffer(impl->pDec);
+    //In widevine L1 case, vdecoder would be closed in idle2loaded state.
+    if(!impl->bIsSecureVideoFlag)
+    {
+        OmxVdecoderClose(impl->pDec);
+        impl->bHadInitDecoderFlag = OMX_FALSE;
+    }
+
     return doStateWaitforResources2Idle(impl);
 }
 
@@ -763,6 +789,7 @@ static void* onMessageReceived(void* pThreadData)
                     OmxTryPostSem(impl->m_semKeepDrain);
                     impl->mDrainThreadHdl->suspend(impl->mDrainThreadHdl);
                     controlStopPort(impl, (OMX_U32)cmdData);
+                     AwOmxVdecPortUpdateDefinitioin(impl->m_OutPort);
                     break;
                 }
                 case AW_OMX_MSG_RESTART_PORT:
@@ -775,7 +802,7 @@ static void* onMessageReceived(void* pThreadData)
                 }
                 case AW_OMX_MSG_START:
                 {
-                    OMX_LOGD("********start***********");
+                    logd("********start***********");
                     impl->mSubmitThreadHdl->run(impl->mSubmitThreadHdl);
                     impl->mDecodeThreadHdl->run(impl->mDecodeThreadHdl);
                     impl->mDrainThreadHdl->run(impl->mDrainThreadHdl);
@@ -783,7 +810,7 @@ static void* onMessageReceived(void* pThreadData)
                 }
                 case AW_OMX_MSG_QUIT:
                 {
-                    OMX_LOGD("********quit************");
+                    logd("********quit************");
                     OmxTryPostSem(impl->m_semFlushAllFrame);
                     OmxTryPostSem(impl->m_semKeepDrain);
                     impl->mDrainThreadHdl->requestExitAndWait(impl->mDrainThreadHdl, -1);
@@ -795,7 +822,7 @@ static void* onMessageReceived(void* pThreadData)
                 }
                  default:
                 {
-                    OMX_LOGW("Warning: maybe cmd(%d) is not defined!!", cmd);
+                    logw("Warning: maybe cmd(%d) is not defined!!", cmd);
                     break;
                 }
             }
@@ -834,6 +861,7 @@ static int decoderCallbackProcess(void* pSelf, int eMessageId, void* param)
         case AW_OMX_CB_NOTIFY_EOS:
         {
             impl->bVdrvNotifyEosFlag = OMX_TRUE;
+            //TODO: gst decode one jpeg and omx should notify eos at this time.
             impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
                                         OMX_EventBufferFlag, 0x1, OMX_BUFFERFLAG_EOS, NULL);
 
@@ -841,10 +869,10 @@ static int decoderCallbackProcess(void* pSelf, int eMessageId, void* param)
         }
         case AW_OMX_CB_PORT_CHANGE:
         {
-            OMX_LOGD("*******AW_OMX_CB_PORT_CHANGE");
+            logd("*******AW_OMX_CB_PORT_CHANGE");
             impl->bResolutionChangeFlag = OMX_TRUE;
             impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
-                                            OMX_EventPortSettingsChanged, 0x01, 0, NULL);
+                                            OMX_EventPortSettingsChanged, 0x01, 0x01, NULL);
             break;
         }
         case AW_OMX_CB_NOTIFY_RECT:
@@ -855,7 +883,7 @@ static int decoderCallbackProcess(void* pSelf, int eMessageId, void* param)
         case AW_OMX_CB_FLUSH_ALL_PIC:
         {
             impl->nNeedToFlushPicNum = *(OMX_S32*)param;
-            OMX_LOGD("****need flush pics num:%ld", impl->nNeedToFlushPicNum);
+            logd("****need flush pics num:%ld", impl->nNeedToFlushPicNum);
             impl->bFlushingPicFlag = OMX_TRUE;
             OmxTimedWaitSem(impl->m_semFlushAllFrame, -1);
             OmxTryPostSem(impl->m_semKeepDrain);
@@ -873,7 +901,7 @@ static int decoderCallbackProcess(void* pSelf, int eMessageId, void* param)
         }
         default:
         {
-            OMX_LOGW("Warning: maybe msg(%d) is not defined!!", eMessageId);
+            logw("Warning: maybe msg(%d) is not defined!!", eMessageId);
             break;
         }
     }
@@ -904,7 +932,10 @@ static void doSubmit(AwOmxVdec *impl)
     if (pInBufHdr->nFlags & OMX_BUFFERFLAG_EOS)
     {
         OmxVdecoderSetInputEos(impl->pDec, OMX_TRUE);
-        OMX_LOGD("found eos flag in input data");
+        logd("found eos flag in input data");
+        //TODO: notify eos later.
+        //impl->m_Callbacks.EventHandler(&impl->base.mOmxComp, impl->m_pAppData,
+        //                                OMX_EventBufferFlag, 0x1, pInBufHdr->nFlags, NULL);
         pInBufHdr->nFlags = 0;
     }
 
@@ -1056,15 +1087,15 @@ static OMX_ERRORTYPE __AwOmxVdecInit(OMX_HANDLETYPE hComponent, OMX_STRING pComp
 {
     OMX_ERRORTYPE err = OMX_ErrorNone;
     int           eRet;
-    OMX_LOGD("++++++++++++++++++++++omx begin++++++++++++++++++");
-    OMX_LOGD("name = %s", pComponentName);
+    logd("++++++++++++++++++++++omx begin++++++++++++++++++");
+    logd("name = %s", pComponentName);
     AwOmxVdec *impl = (AwOmxVdec*)(((OMX_COMPONENTTYPE*)hComponent)->pComponentPrivate);
     impl->m_state               = OMX_StateLoaded;
     impl->m_eCompressionFormat  = OMX_VIDEO_CodingUnused;
     impl->bHadInitDecoderFlag   = OMX_FALSE;
     impl->bDecodeForceStopFlag  = OMX_FALSE;
 
-    strncpy((char*)impl->m_cName, pComponentName, OMX_MAX_STRINGNAME_SIZE);
+    memcpy((char*)impl->m_cName, pComponentName, OMX_MAX_STRINGNAME_SIZE);
     err = omxSetRole(impl, NULL);
     if(err != OMX_ErrorNone)
         return err;
@@ -1081,13 +1112,13 @@ static OMX_ERRORTYPE __AwOmxVdecInit(OMX_HANDLETYPE hComponent, OMX_STRING pComp
     impl->m_sPortParam.nPorts           = 0x2;
     impl->m_sPortParam.nStartPortNumber = 0x0;
 
-    if(OMX_ErrorNone != AwOmxVdecInPortInit(impl->m_InPort, impl->m_eCompressionFormat) ||
-       OMX_ErrorNone != AwOmxVdecOutPortInit(impl->m_OutPort))
+    if(OMX_ErrorNone != AwOmxVdecInPortInit(impl->m_InPort, impl->m_eCompressionFormat,
+       impl->bIsSecureVideoFlag) ||
+       OMX_ErrorNone != AwOmxVdecOutPortInit(impl->m_OutPort, impl->bIsSecureVideoFlag))
        return OMX_ErrorInsufficientResources;
 
     OMX_CONF_INIT_STRUCT_PTR(&impl->m_sPriorityMgmtType, OMX_PRIORITYMGMTTYPE);
-
-    impl->pDec = OmxDecoderCreate(impl->m_InPort, impl->m_OutPort);
+    impl->pDec = OmxDecoderCreate(impl->m_InPort, impl->m_OutPort, impl->bIsSecureVideoFlag);
     if(impl->pDec == NULL)
         return OMX_ErrorInsufficientResources;
     impl->m_semFlushAllFrame = OmxCreateSem("flushSem",      0, 0, OMX_TRUE);
@@ -1181,20 +1212,19 @@ static OMX_ERRORTYPE __AwOmxVdecSendCommand(
 
     if(impl->m_state == OMX_StateInvalid)
     {
-        OMX_LOGE("ERROR: Send Command in Invalid State\n");
+        loge("ERROR: Send Command in Invalid State\n");
         return OMX_ErrorInvalidState;
     }
 
     if (eCmd == OMX_CommandMarkBuffer && pCmdData == NULL)
     {
-        OMX_LOGE("ERROR: Send OMX_CommandMarkBuffer command but pCmdData invalid.");
+        loge("ERROR: Send OMX_CommandMarkBuffer command but pCmdData invalid.");
         return OMX_ErrorBadParameter;
     }
 
+    logv(" COMPONENT_SEND_COMMAND: %d", eCmd);
     switch (eCmd)
     {
-        logv(" COMPONENT_SEND_COMMAND: %d", eCmd);
-
         case OMX_CommandStateSet:
         {
             postMessage(impl->mqMsgHandle,AW_OMX_MSG_SET_STATE,(uintptr_t)uParam1);
@@ -1204,7 +1234,7 @@ static OMX_ERRORTYPE __AwOmxVdecSendCommand(
         {
             if ((int)uParam1 > 1 && (int)uParam1 != -1)
             {
-                OMX_LOGE("Error: Send OMX_CommandFlush command but uParam1 invalid.");
+                loge("Error: Send OMX_CommandFlush command but uParam1 invalid.");
                 return OMX_ErrorBadPortIndex;
             }
             postMessage(impl->mqMsgHandle,AW_OMX_MSG_FLUSH,(uintptr_t)uParam1);
@@ -1224,7 +1254,7 @@ static OMX_ERRORTYPE __AwOmxVdecSendCommand(
         {
              if (uParam1 > 0)
             {
-                OMX_LOGE("Error: Send OMX_CommandMarkBuffer command but uParam1 invalid.");
+                loge("Error: Send OMX_CommandMarkBuffer command but uParam1 invalid.");
                 return OMX_ErrorBadPortIndex;
             }
             postMessage(impl->mqMsgHandle,AW_OMX_MSG_MARK_BUF,(uintptr_t)pCmdData);
@@ -1232,7 +1262,7 @@ static OMX_ERRORTYPE __AwOmxVdecSendCommand(
         }
         default:
         {
-            OMX_LOGW("ignore other command[0x%x]",eCmd);
+            logw("ignore other command[0x%x]",eCmd);
             return OMX_ErrorBadParameter;
         }
     }
@@ -1255,13 +1285,13 @@ static OMX_ERRORTYPE __AwOmxVdecGetParameter(OMX_IN OMX_HANDLETYPE hComponent,
     logv("eParamIndex = 0x%x", eParamIndex);
     if(impl->m_state == OMX_StateInvalid)
     {
-        OMX_LOGW("Get Param in Invalid State\n");
+        logw("Get Param in Invalid State\n");
         return OMX_ErrorInvalidState;
     }
 
     if(pParamData == NULL)
     {
-        OMX_LOGW("Get Param in Invalid pParamData \n");
+        logw("Get Param in Invalid pParamData \n");
         return OMX_ErrorBadParameter;
     }
 
@@ -1280,7 +1310,7 @@ static OMX_ERRORTYPE __AwOmxVdecGetParameter(OMX_IN OMX_HANDLETYPE hComponent,
             AwOmxVdecPort* port = getPort(impl, value->nPortIndex);
             if(port == NULL)
             {
-                OMX_LOGW("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
+                logw("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
                 return OMX_ErrorBadPortIndex;
             }
             OmxVdecoderGetFormat(impl->pDec);
@@ -1294,7 +1324,7 @@ static OMX_ERRORTYPE __AwOmxVdecGetParameter(OMX_IN OMX_HANDLETYPE hComponent,
             AwOmxVdecPort* port = getPort(impl, value->nPortIndex);
             if(port == NULL)
             {
-                OMX_LOGW("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
+                logw("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
                 return OMX_ErrorBadPortIndex;
             }
             eError = AwOmxVdecPortGetFormat(port, value);
@@ -1328,7 +1358,7 @@ static OMX_ERRORTYPE __AwOmxVdecGetParameter(OMX_IN OMX_HANDLETYPE hComponent,
             AwOmxVdecPort* port = getPort(impl, value->nPortIndex);
             if(port == NULL)
             {
-                OMX_LOGW("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
+                logw("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
                 return OMX_ErrorBadPortIndex;
             }
             eError = AwOmxVdecPortGetBufferSupplier(port, value);
@@ -1376,13 +1406,13 @@ static OMX_ERRORTYPE __AwOmxVdecSetParameter(OMX_IN OMX_HANDLETYPE hComponent,
     //if(impl->m_state != OMX_StateLoaded)
     if(impl->m_state == OMX_StateInvalid)
     {
-        OMX_LOGW("Set Param in Invalid State\n");
+        logw("Set Param in Invalid State\n");
         return OMX_ErrorInvalidState;
     }
 
     if(pParamData == NULL)
     {
-        OMX_LOGW("Get Param in Invalid pParamData \n");
+        logw("Get Param in Invalid pParamData \n");
         return OMX_ErrorBadParameter;
     }
 
@@ -1394,7 +1424,7 @@ static OMX_ERRORTYPE __AwOmxVdecSetParameter(OMX_IN OMX_HANDLETYPE hComponent,
             AwOmxVdecPort* port = getPort(impl, value->nPortIndex);
             if(port == NULL)
             {
-                OMX_LOGW("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
+                logw("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
                 return OMX_ErrorBadPortIndex;
             }
             eError = AwOmxVdecPortSetDefinitioin(port, value);
@@ -1417,7 +1447,7 @@ static OMX_ERRORTYPE __AwOmxVdecSetParameter(OMX_IN OMX_HANDLETYPE hComponent,
                   port->m_sPortDefType.format.video.nFrameHeight)*3/2;
                 if(buffer_size != port->m_sPortDefType.nBufferSize)
                 {
-                    OMX_LOGW("set_parameter, OMX_IndexParamPortDefinition, OutPortDef :"
+                    logw("set_parameter, OMX_IndexParamPortDefinition, OutPortDef :"
                     "change nBufferSize[%d] to [%d] to suit frame width[%d] and height[%d]",
                     (int)port->m_sPortDefType.nBufferSize,
                     (int)buffer_size,
@@ -1436,7 +1466,7 @@ static OMX_ERRORTYPE __AwOmxVdecSetParameter(OMX_IN OMX_HANDLETYPE hComponent,
             AwOmxVdecPort* port = getPort(impl, value->nPortIndex);
             if(port == NULL)
             {
-                OMX_LOGW("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
+                logw("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
                 return OMX_ErrorBadPortIndex;
             }
             eError = AwOmxVdecPortSetFormat(port, value);
@@ -1451,11 +1481,11 @@ static OMX_ERRORTYPE __AwOmxVdecSetParameter(OMX_IN OMX_HANDLETYPE hComponent,
 
             if(OMX_StateLoaded == impl->m_state)
             {
-                OMX_LOGW("Set Parameter called in valid state");
+                logw("Set Parameter called in valid state");
             }
             else
             {
-                OMX_LOGW("Set Parameter called in Invalid State\n");
+                logw("Set Parameter called in Invalid State\n");
                 return OMX_ErrorIncorrectStateOperation;
             }
 
@@ -1483,7 +1513,7 @@ static OMX_ERRORTYPE __AwOmxVdecSetParameter(OMX_IN OMX_HANDLETYPE hComponent,
             AwOmxVdecPort* port = getPort(impl, value->nPortIndex);
             if(port == NULL)
             {
-                OMX_LOGW("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
+                logw("error. pParamData->nPortIndex=[%lu]", value->nPortIndex);
                 return OMX_ErrorBadPortIndex;
             }
             eError = AwOmxVdecPortSetBufferSupplier(port, value);
@@ -1523,7 +1553,7 @@ static OMX_ERRORTYPE __AwOmxVdecGetConfig(OMX_IN OMX_HANDLETYPE hComponent,
         {
             OMX_CONFIG_RECTTYPE *pRect = (OMX_CONFIG_RECTTYPE *)pConfigData;
 
-            OMX_LOGW("+++++ get display crop: top[%d],left[%d],width[%d],height[%d]",
+            logw("+++++ get display crop: top[%d],left[%d],width[%d],height[%d]",
                   (int)impl->m_VideoRect.nTop,(int)impl->m_VideoRect.nLeft,
                   (int)impl->m_VideoRect.nWidth,(int)impl->m_VideoRect.nHeight);
 
@@ -1533,7 +1563,7 @@ static OMX_ERRORTYPE __AwOmxVdecGetConfig(OMX_IN OMX_HANDLETYPE hComponent,
             }
             else
             {
-                OMX_LOGW("the crop is invalid!");
+                logw("the crop is invalid!");
                 eError = OMX_ErrorUnsupportedIndex;
             }
             break;
@@ -1638,7 +1668,7 @@ static OMX_ERRORTYPE __AwOmxVdecComponentTunnelRequest(
                                                  OMX_IN    OMX_U32              uPeerPort,
                                                  OMX_INOUT OMX_TUNNELSETUPTYPE* pTunnelSetup)
 {
-    OMX_LOGW("Error: component_tunnel_request Not Implemented\n");
+    logw("Error: component_tunnel_request Not Implemented\n");
 
     CEDARC_UNUSE(hComponent);
     CEDARC_UNUSE(uPort);
@@ -1657,8 +1687,10 @@ static OMX_ERRORTYPE __AwOmxVdecUseBuffer(OMX_IN OMX_HANDLETYPE    hComponent,
 {
     AwOmxVdec *impl = (AwOmxVdec*)(((OMX_COMPONENTTYPE*)hComponent)->pComponentPrivate);
 
-    OMX_LOGD("PortIndex[%d], nSizeBytes[%d], pBuffer[%p]",
+    logv("PortIndex[%d], nSizeBytes[%d], pBuffer[%p]",
           (int)nPortIndex, (int)nSizeBytes, pBuffer);
+    //TODO: gst-plugin-bad-1.14.4 supports UseBuffer now. OMX should be adapted.
+    return OMX_ErrorNotImplemented;
     if(hComponent == NULL || ppBufferHdr == NULL || pBuffer == NULL)
     {
         return OMX_ErrorBadParameter;
@@ -1674,11 +1706,11 @@ static OMX_ERRORTYPE __AwOmxVdecUseBuffer(OMX_IN OMX_HANDLETYPE    hComponent,
         && impl->m_state!=OMX_StateWaitForResources
         && def->bEnabled)
     {
-        OMX_LOGW("pPortDef[%d]->bEnabled=%d, m_state=%s, Can't allocate_buffer!",
+        logw("pPortDef[%d]->bEnabled=%d, m_state=%s, Can't allocate_buffer!",
              (int)nPortIndex, def->bEnabled, OmxState2String(impl->m_state));
         return OMX_ErrorIncorrectStateOperation;
     }
-    OMX_LOGD("pPortDef[%d]->bEnabled=%d, m_state=%s, can allocate_buffer.",
+    logv("pPortDef[%d]->bEnabled=%d, m_state=%s, can allocate_buffer.",
          (int)nPortIndex, def->bEnabled, OmxState2String(impl->m_state));
     return AwOmxVdecPortPopBuffer(port, ppBufferHdr, pAppPrivate, nSizeBytes, pBuffer, OMX_FALSE);
 
@@ -1690,7 +1722,6 @@ static OMX_ERRORTYPE __AwOmxVdecAllocateBuffer(OMX_IN OMX_HANDLETYPE  hComponent
                                               OMX_IN    OMX_PTR                pAppPrivate,
                                               OMX_IN    OMX_U32                nSizeBytes)
 {
-    OMX_LOGD("kay: __AwOmxVdecAllocateBuffer");
     if(hComponent == NULL || ppBufferHdr == NULL)
         return OMX_ErrorBadParameter;
 
@@ -1706,13 +1737,11 @@ static OMX_ERRORTYPE __AwOmxVdecAllocateBuffer(OMX_IN OMX_HANDLETYPE  hComponent
         && impl->m_state!=OMX_StateWaitForResources
         && def->bEnabled)
     {
-        OMX_LOGW("pPortDef[%d]->bEnabled=%d, m_state=%s, Can't allocate_buffer!",
+        logw("pPortDef[%d]->bEnabled=%d, m_state=%s, Can't allocate_buffer!",
              (int)nPortIndex, def->bEnabled, OmxState2String(impl->m_state));
         return OMX_ErrorIncorrectStateOperation;
     }
-    OMX_LOGD("kay: __AwOmxVdecAllocateBuffer 2 ");
     OMX_U8* pBuffer = OmxVdecoderAllocatePortBuffer(impl->pDec, port, nSizeBytes);
-    OMX_LOGD("kay: __AwOmxVdecAllocateBuffer 3");
     return AwOmxVdecPortPopBuffer(port, ppBufferHdr, pAppPrivate, nSizeBytes, pBuffer, OMX_TRUE);
 }
 
@@ -1754,17 +1783,16 @@ static OMX_ERRORTYPE __AwOmxVdecEmptyThisBuffer(OMX_IN OMX_HANDLETYPE hComponent
 {
     AwOmxVdec *impl = (AwOmxVdec*)(((OMX_COMPONENTTYPE*)hComponent)->pComponentPrivate);
 
-    logv("***emptyThisBuffer: pts = %lld , videoFormat = %d, pBufferHdr = %p",
+    logv("***emptyThisBuffer: pts = %lld , videoFormat = %d, pBufferHdr = %p, len= %ld",
          pBufferHdr->nTimeStamp,
-         impl->m_eCompressionFormat, pBufferHdr);
-
+         impl->m_eCompressionFormat, pBufferHdr, pBufferHdr->nFilledLen);
     if(hComponent == NULL || pBufferHdr == NULL)
         return OMX_ErrorBadParameter;
 
     AwOmxVdecPort* port = getPort(impl, pBufferHdr->nInputPortIndex);
     if(port == NULL)
     {
-        OMX_LOGE("failed to get the prot with index: %lu", pBufferHdr->nInputPortIndex);
+        loge("failed to get the prot with index: %lu", pBufferHdr->nInputPortIndex);
         return OMX_ErrorUnsupportedIndex;
     }
 
@@ -1786,10 +1814,13 @@ static OMX_ERRORTYPE __AwOmxVdecEmptyThisBuffer(OMX_IN OMX_HANDLETYPE hComponent
 static OMX_ERRORTYPE __AwOmxVdecFillThisBuffer(OMX_IN OMX_HANDLETYPE hComponent,
                                           OMX_IN OMX_BUFFERHEADERTYPE* pBufferHdr)
 {
+
     if(hComponent == NULL || pBufferHdr == NULL)
         return OMX_ErrorBadParameter;
     AwOmxVdec *impl = (AwOmxVdec*)(((OMX_COMPONENTTYPE*)hComponent)->pComponentPrivate);
     OMX_PARAM_PORTDEFINITIONTYPE* def = getPortDef(impl->m_OutPort);
+    logv("***fillThisBuffer: videoFormat = %d, pBufferHdr = %p",
+         impl->m_eCompressionFormat, pBufferHdr);
 
     if (!def->bEnabled)
         return OMX_ErrorIncorrectStateOperation;
@@ -1809,7 +1840,7 @@ static OMX_ERRORTYPE __AwOmxVdecSetCallbacks(OMX_IN  OMX_HANDLETYPE hComponent,
                                              OMX_IN  OMX_CALLBACKTYPE* pCallbacks,
                                              OMX_IN  OMX_PTR pAppData)
 {
-    OMX_LOGD("===== vdec set callbacks");
+    logd("===== vdec set callbacks");
     if(hComponent == NULL || pCallbacks == NULL || pAppData == NULL)
         return OMX_ErrorBadParameter;
     AwOmxVdec *impl = (AwOmxVdec*)(((OMX_COMPONENTTYPE*)hComponent)->pComponentPrivate);
@@ -1842,7 +1873,7 @@ static OMX_ERRORTYPE  __AwOmxVdecUseEGLimage(OMX_IN OMX_HANDLETYPE            hC
                                              OMX_IN OMX_PTR                   pAppData,
                                              OMX_IN void*                     pEglImage)
 {
-    OMX_LOGW("Error : use_EGL_image:  Not Implemented \n");
+    logw("Error : use_EGL_image:  Not Implemented \n");
 
     CEDARC_UNUSE(hComponent);
     CEDARC_UNUSE(ppBufferHdr);
@@ -1894,7 +1925,7 @@ static void __AwOmxVdecDestroy(OMX_HANDLETYPE hComponent)
     OmxDestroyDecoder(impl->pDec);
     free(impl);
     impl = NULL;
-    OMX_LOGD("++++++++++++++++++++++omx end++++++++++++++++++");
+    logd("++++++++++++++++++++++omx end++++++++++++++++++");
 }
 
 static OMX_COMPONENTTYPE* __AwOmxVdecComponentCreate()

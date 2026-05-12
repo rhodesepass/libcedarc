@@ -21,9 +21,9 @@ libMemAdapter_la_CFLAGS += $(LOCAL_INCLUDE)
 libMemAdapter_la_LDFLAGS = $(LDFLAGS_CDCG)
 
 libMemAdapter_la_LIBADD = $(top_srcdir)/base/libcdc_base.la
-#						$(top_srcdir)/ve/libVE.la
 
 #LOCAL_LIB = -lpthread
 LOCAL_LIB = -lVE
 
 libMemAdapter_la_LDFLAGS += $(LOCAL_LIB)
+

@@ -30,7 +30,7 @@
 #include <stdio.h>
 #include <pthread.h>
 #include <semaphore.h>
-#include "CdcUtil.h"
+#include "CdcIonUtil.h"
 #include "OMX_Core.h"
 #include "AWOMX_VideoIndexExtension.h"
 #include "aw_omx_component.h"
@@ -39,6 +39,7 @@
 #include "OMX_IndexExt.h"
 #include "OMX_VideoExt.h"
 #include "CdcMessageQueue.h"
+#include "aw_ion.h"
 
 typedef enum VIDENC_CUSTOM_INDEX
 {
@@ -70,7 +71,7 @@ typedef enum VIDENC_CUSTOM_INDEX
 // Count of Maximum number of times the component can time out
 #define OMX_MAX_TIMEOUTS                160
 #define OMX_VIDEO_ENC_INPUT_BUFFER_SIZE (128*1024)
-#define DEFAULT_OMX_COLOR_FORMAT        OMX_COLOR_FormatYVU420Planar
+#define DEFAULT_OMX_COLOR_FORMAT        OMX_COLOR_FormatYUV420Planar
 
 typedef int (*OmxVencCallback)(void* pUserData, int eMessageId, void* param);
 
@@ -177,10 +178,11 @@ typedef struct _AwOmxVenc
     OMX_BOOL                        m_useAllocInputBuffer;
     OMX_U32                         m_framerate;
     OMX_BOOL                        m_useMetaDataInBuffers;
+    OMX_U32                         m_useMetaDataInBufferMode;
     OMX_BOOL                        m_prependSPSPPSToIDRFrames;
     OMX_COLOR_FORMATTYPE            m_inputcolorFormats[5];
     VencH264Param                   m_vencH264Param;
-    VencH264FixQP                   m_fixQp;
+    VencFixQP                       m_fixQp;
     VencH265Param                   m_vencH265Param;
     VencAllocateBufferParam         m_vencAllocBufferParam;
     VencCyclicIntraRefresh          m_vencCyclicIntraRefresh;
@@ -237,12 +239,11 @@ typedef struct _AwOmxVenc
     OMXDebugInfoT                   mDebugInfo;
     OMX_BOOL                        mInportEnable;
     OMX_BOOL                        mOutportEnable;
+    OMX_U32                         mPhyOffset;
 }AwOmxVenc;
 
 void callbackEmptyBufferDone(AwOmxVenc* impl,
-                                        OMX_IN OMX_BUFFERHEADERTYPE* pBuffer);//*kay: have not been tested!!!!
-//int callbackFillBufferDone();
-//int callbackEventHandle();
+                                        OMX_IN OMX_BUFFERHEADERTYPE* pBuffer);
 void post_message_to_venc_and_wait(AwOmxVenc *impl, OMX_S32 id);
 
 #endif // __OMX_VENC_H__

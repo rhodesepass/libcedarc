@@ -124,9 +124,6 @@ typedef struct VIDEO_PROFILE_LEVEL
     OMX_S32  nLevel;
 } VIDEO_PROFILE_LEVEL_TYPE;
 
-typedef struct _OMX_VIDEO_AVC_NALU_FORMAT {
-     OMX_BOOL                   bEnable;
-} OMX_VIDEO_PARAMS_AVC_NALU_FORMAT;
 
 
 /**

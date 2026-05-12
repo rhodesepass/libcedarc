@@ -5,9 +5,9 @@ AC_PREREQ([2.68])
 AC_INIT([FULL-PACKAGE-NAME], [VERSION], [BUG-REPORT-ADDRESS])
 
 ## 支持宏使用
-AM_INIT_AUTOMAKE([-Wall foreign])
+AM_INIT_AUTOMAKE([-Wall -Werror subdir-objects foreign])
 
-AC_CONFIG_SRCDIR([openmax/omxcore/include/aw_omx_component.h])
+#AC_CONFIG_SRCDIR([openmax/omxcore/include/aw_omx_component.h])
 AC_CONFIG_HEADERS([config.h])
 
 ## 不需要生成静态库
@@ -17,6 +17,7 @@ AM_SILENT_RULES([yes])
 AM_PROG_AS
 
 # Checks for programs.
+AM_PROG_AR
 AC_PROG_CXX
 AC_PROG_CC
 ## use libtool
@@ -52,13 +53,20 @@ AC_FUNC_MMAP
 AC_CHECK_FUNCS([floor gettimeofday memchr memmove memset munmap pow select sqrt strchr strdup strerror strncasecmp strrchr strstr strtol])
 
 AC_CONFIG_FILES([Makefile
-				base/Makefile
-				memory/Makefile
-				vdecoder/Makefile
-				openmax/Makefile
-				openmax/omxcore/Makefile
-				openmax/vdec/Makefile
-				openmax/venc/Makefile
-				])
+                base/Makefile
+                memory/Makefile
+                vdecoder/fbm/Makefile
+                vdecoder/sbm/Makefile
+                vdecoder/aftertreatment/Makefile
+                vdecoder/Makefile
+                vencoder/base/Makefile
+                vencoder/Makefile
+                demo/vencoderDemo/Makefile
+                demo/vdecoderDemo/Makefile
+                openmax/Makefile
+                openmax/omxcore/Makefile
+                openmax/vdec/Makefile
+                openmax/venc/Makefile
+                ])
 
 AC_OUTPUT

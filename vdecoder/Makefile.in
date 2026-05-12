@@ -118,26 +118,24 @@ am__uninstall_files_from_dir = { \
   }
 am__installdirs = "$(DESTDIR)$(libdir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
-libcdc_vdecoder_la_DEPENDENCIES = $(top_srcdir)/base/libcdc_base.la \
-	$(top_srcdir)/ve/libcdc_ve.la \
-	$(top_srcdir)/memory/libcdc_memory.la \
-	$(top_srcdir)/vdecoder/videoengine/libcdc_videoengine.la
-am__dirstamp = $(am__leading_dot)dirstamp
-am_libcdc_vdecoder_la_OBJECTS = libcdc_vdecoder_la-fbm.lo \
-	libcdc_vdecoder_la-pixel_format.lo \
-	libcdc_vdecoder_la-vdecoder.lo \
-	sbm/libcdc_vdecoder_la-sbmStream.lo \
-	sbm/libcdc_vdecoder_la-sbmFrameH264.lo \
-	sbm/libcdc_vdecoder_la-sbmFrameH265.lo
-libcdc_vdecoder_la_OBJECTS = $(am_libcdc_vdecoder_la_OBJECTS)
+libvdecoder_la_DEPENDENCIES = $(top_srcdir)/base/libcdc_base.la \
+	$(top_srcdir)/ve/libVE.la \
+	$(top_srcdir)/memory/libMemAdapter.la \
+	$(top_srcdir)/vdecoder/fbm/libfbm.la \
+	$(top_srcdir)/vdecoder/sbm/libsbm.la \
+	$(top_srcdir)/vdecoder/aftertreatment/libaftertreatment.la \
+	$(top_srcdir)/vdecoder/videoengine/libvideoengine.la
+am_libvdecoder_la_OBJECTS = libvdecoder_la-pixel_format.lo \
+	libvdecoder_la-vdecoder.lo
+libvdecoder_la_OBJECTS = $(am_libvdecoder_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
-am__v_lt_1 =
-libcdc_vdecoder_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
+am__v_lt_1 = 
+libvdecoder_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
 	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
-	$(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) \
-	$(libcdc_vdecoder_la_LDFLAGS) $(LDFLAGS) -o $@
+	$(libvdecoder_la_CFLAGS) $(CFLAGS) $(libvdecoder_la_LDFLAGS) \
+	$(LDFLAGS) -o $@
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
 am__v_P_0 = false
@@ -145,11 +143,11 @@ am__v_P_1 = :
 AM_V_GEN = $(am__v_GEN_@AM_V@)
 am__v_GEN_ = $(am__v_GEN_@AM_DEFAULT_V@)
 am__v_GEN_0 = @echo "  GEN     " $@;
-am__v_GEN_1 =
+am__v_GEN_1 = 
 AM_V_at = $(am__v_at_@AM_V@)
 am__v_at_ = $(am__v_at_@AM_DEFAULT_V@)
 am__v_at_0 = @
-am__v_at_1 =
+am__v_at_1 = 
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__depfiles_maybe = depfiles
@@ -163,7 +161,7 @@ LTCOMPILE = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 AM_V_CC = $(am__v_CC_@AM_V@)
 am__v_CC_ = $(am__v_CC_@AM_DEFAULT_V@)
 am__v_CC_0 = @echo "  CC      " $@;
-am__v_CC_1 =
+am__v_CC_1 = 
 CCLD = $(CC)
 LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
@@ -171,9 +169,9 @@ LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
-am__v_CCLD_1 =
-SOURCES = $(libcdc_vdecoder_la_SOURCES)
-DIST_SOURCES = $(libcdc_vdecoder_la_SOURCES)
+am__v_CCLD_1 = 
+SOURCES = $(libvdecoder_la_SOURCES)
+DIST_SOURCES = $(libvdecoder_la_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -321,48 +319,49 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-CFLAGS_CDCG = -g -Wall -Werror -D_GNU_SOURCE \
-			  -Wno-unused-variable \
-			  -Wno-unused-but-set-variable \
-			  -Wno-unused-result \
-			  -Wno-unused-function \
-			  -Wno-unused-value \
-			  -Wno-pointer-to-int-cast \
-			  -Wno-int-to-pointer-cast \
-			  -Wno-unused-label \
-			  -Wno-strict-aliasing \
-                          -lm
+CFLAGS_CDCG = -g -O0 -Wall -Werror -D_GNU_SOURCE \
+              -Wno-unused-variable \
+              -Wno-unused-but-set-variable \
+              -Wno-unused-result \
+              -Wno-unused-function \
+              -Wno-unused-value \
+              -Wno-pointer-to-int-cast \
+              -Wno-int-to-pointer-cast \
+              -Wno-unused-label \
+              -Wno-strict-aliasing \
+              -Wno-format \
+              -lm
 
-CPPFLAGS_CDCG = -g -Wall -Werror -D_GNU_SOURCE \
-				-Wno-unused-variable \
-				-Wno-unused-but-set-variable \
-			    -Wno-unused-value \
-			    -Wno-unused-result \
-                            -lm
+CPPFLAGS_CDCG = -g -O0 -Wall -Werror -D_GNU_SOURCE \
+                -Wno-unused-variable \
+                -Wno-unused-but-set-variable \
+                -Wno-unused-value \
+                -Wno-unused-result \
+                -Wno-formati \
+                -lm
 
 LDFLAGS_CDCG = -Wl,--no-undefined -avoid-version
-lib_LTLIBRARIES = libcdc_vdecoder.la
-libcdc_vdecoder_la_SOURCES = fbm.c \
-						   pixel_format.c \
-						   vdecoder.c \
-						   sbm/sbmStream.c \
-						   sbm/sbmFrameH264.c \
-						   sbm/sbmFrameH265.c
+lib_LTLIBRARIES = libvdecoder.la
+libvdecoder_la_SOURCES = pixel_format.c \
+                         vdecoder.c
 
-libcdc_vdecoder_la_CFLAGS = $(CFLAGS_CDCG) $(LOCAL_INCLUDE)
+libvdecoder_la_CFLAGS = $(CFLAGS_CDCG) $(LOCAL_INCLUDE)
 LOCAL_INCLUDE = -I./ \
                 -I./videoengine \
+                -I./aftertreatment \
                 -I./include \
                 -I$(top_srcdir)/include \
                 -I$(top_srcdir)/base/include \
-				-I$(top_srcdir)/base/include \
                 -I$(top_srcdir)/ve/include
 
-libcdc_vdecoder_la_LDFLAGS = $(LDFLAGS_CDCG) $(LOCAL_LIB)
-libcdc_vdecoder_la_LIBADD = $(top_srcdir)/base/libcdc_base.la \
-						$(top_srcdir)/ve/libcdc_ve.la \
-						$(top_srcdir)/memory/libcdc_memory.la \
-                        $(top_srcdir)/vdecoder/videoengine/libcdc_videoengine.la
+libvdecoder_la_LDFLAGS = $(LDFLAGS_CDCG) $(LOCAL_LIB)
+libvdecoder_la_LIBADD = $(top_srcdir)/base/libcdc_base.la \
+                        $(top_srcdir)/ve/libVE.la \
+                        $(top_srcdir)/memory/libMemAdapter.la \
+                        $(top_srcdir)/vdecoder/fbm/libfbm.la \
+                        $(top_srcdir)/vdecoder/sbm/libsbm.la \
+                        $(top_srcdir)/vdecoder/aftertreatment/libaftertreatment.la \
+                        $(top_srcdir)/vdecoder/videoengine/libvideoengine.la
 
 LOCAL_LIB = -ldl -lpthread
 all: all-am
@@ -435,36 +434,18 @@ clean-libLTLIBRARIES:
 	  echo rm -f $${locs}; \
 	  rm -f $${locs}; \
 	}
-sbm/$(am__dirstamp):
-	@$(MKDIR_P) sbm
-	@: > sbm/$(am__dirstamp)
-sbm/$(DEPDIR)/$(am__dirstamp):
-	@$(MKDIR_P) sbm/$(DEPDIR)
-	@: > sbm/$(DEPDIR)/$(am__dirstamp)
-sbm/libcdc_vdecoder_la-sbmStream.lo: sbm/$(am__dirstamp) \
-	sbm/$(DEPDIR)/$(am__dirstamp)
-sbm/libcdc_vdecoder_la-sbmFrameH264.lo: sbm/$(am__dirstamp) \
-	sbm/$(DEPDIR)/$(am__dirstamp)
-sbm/libcdc_vdecoder_la-sbmFrameH265.lo: sbm/$(am__dirstamp) \
-	sbm/$(DEPDIR)/$(am__dirstamp)
 
-libcdc_vdecoder.la: $(libcdc_vdecoder_la_OBJECTS) $(libcdc_vdecoder_la_DEPENDENCIES) $(EXTRA_libcdc_vdecoder_la_DEPENDENCIES)
-	$(AM_V_CCLD)$(libcdc_vdecoder_la_LINK) -rpath $(libdir) $(libcdc_vdecoder_la_OBJECTS) $(libcdc_vdecoder_la_LIBADD) $(LIBS)
+libvdecoder.la: $(libvdecoder_la_OBJECTS) $(libvdecoder_la_DEPENDENCIES) $(EXTRA_libvdecoder_la_DEPENDENCIES) 
+	$(AM_V_CCLD)$(libvdecoder_la_LINK) -rpath $(libdir) $(libvdecoder_la_OBJECTS) $(libvdecoder_la_LIBADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
-	-rm -f sbm/*.$(OBJEXT)
-	-rm -f sbm/*.lo
 
 distclean-compile:
 	-rm -f *.tab.c
 
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_vdecoder_la-fbm.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_vdecoder_la-pixel_format.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_vdecoder_la-vdecoder.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH264.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH265.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmStream.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libvdecoder_la-pixel_format.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libvdecoder_la-vdecoder.Plo@am__quote@
 
 .c.o:
 @am__fastdepCC_TRUE@	$(AM_V_CC)depbase=`echo $@ | sed 's|[^/]*$$|$(DEPDIR)/&|;s|\.o$$||'`;\
@@ -490,54 +471,25 @@ distclean-compile:
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LTCOMPILE) -c -o $@ $<
 
-libcdc_vdecoder_la-fbm.lo: fbm.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -MT libcdc_vdecoder_la-fbm.lo -MD -MP -MF $(DEPDIR)/libcdc_vdecoder_la-fbm.Tpo -c -o libcdc_vdecoder_la-fbm.lo `test -f 'fbm.c' || echo '$(srcdir)/'`fbm.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_vdecoder_la-fbm.Tpo $(DEPDIR)/libcdc_vdecoder_la-fbm.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fbm.c' object='libcdc_vdecoder_la-fbm.lo' libtool=yes @AMDEPBACKSLASH@
+libvdecoder_la-pixel_format.lo: pixel_format.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libvdecoder_la_CFLAGS) $(CFLAGS) -MT libvdecoder_la-pixel_format.lo -MD -MP -MF $(DEPDIR)/libvdecoder_la-pixel_format.Tpo -c -o libvdecoder_la-pixel_format.lo `test -f 'pixel_format.c' || echo '$(srcdir)/'`pixel_format.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libvdecoder_la-pixel_format.Tpo $(DEPDIR)/libvdecoder_la-pixel_format.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='pixel_format.c' object='libvdecoder_la-pixel_format.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -c -o libcdc_vdecoder_la-fbm.lo `test -f 'fbm.c' || echo '$(srcdir)/'`fbm.c
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libvdecoder_la_CFLAGS) $(CFLAGS) -c -o libvdecoder_la-pixel_format.lo `test -f 'pixel_format.c' || echo '$(srcdir)/'`pixel_format.c
 
-libcdc_vdecoder_la-pixel_format.lo: pixel_format.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -MT libcdc_vdecoder_la-pixel_format.lo -MD -MP -MF $(DEPDIR)/libcdc_vdecoder_la-pixel_format.Tpo -c -o libcdc_vdecoder_la-pixel_format.lo `test -f 'pixel_format.c' || echo '$(srcdir)/'`pixel_format.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_vdecoder_la-pixel_format.Tpo $(DEPDIR)/libcdc_vdecoder_la-pixel_format.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='pixel_format.c' object='libcdc_vdecoder_la-pixel_format.lo' libtool=yes @AMDEPBACKSLASH@
+libvdecoder_la-vdecoder.lo: vdecoder.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libvdecoder_la_CFLAGS) $(CFLAGS) -MT libvdecoder_la-vdecoder.lo -MD -MP -MF $(DEPDIR)/libvdecoder_la-vdecoder.Tpo -c -o libvdecoder_la-vdecoder.lo `test -f 'vdecoder.c' || echo '$(srcdir)/'`vdecoder.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libvdecoder_la-vdecoder.Tpo $(DEPDIR)/libvdecoder_la-vdecoder.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='vdecoder.c' object='libvdecoder_la-vdecoder.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -c -o libcdc_vdecoder_la-pixel_format.lo `test -f 'pixel_format.c' || echo '$(srcdir)/'`pixel_format.c
-
-libcdc_vdecoder_la-vdecoder.lo: vdecoder.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -MT libcdc_vdecoder_la-vdecoder.lo -MD -MP -MF $(DEPDIR)/libcdc_vdecoder_la-vdecoder.Tpo -c -o libcdc_vdecoder_la-vdecoder.lo `test -f 'vdecoder.c' || echo '$(srcdir)/'`vdecoder.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_vdecoder_la-vdecoder.Tpo $(DEPDIR)/libcdc_vdecoder_la-vdecoder.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='vdecoder.c' object='libcdc_vdecoder_la-vdecoder.lo' libtool=yes @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -c -o libcdc_vdecoder_la-vdecoder.lo `test -f 'vdecoder.c' || echo '$(srcdir)/'`vdecoder.c
-
-sbm/libcdc_vdecoder_la-sbmStream.lo: sbm/sbmStream.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -MT sbm/libcdc_vdecoder_la-sbmStream.lo -MD -MP -MF sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmStream.Tpo -c -o sbm/libcdc_vdecoder_la-sbmStream.lo `test -f 'sbm/sbmStream.c' || echo '$(srcdir)/'`sbm/sbmStream.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmStream.Tpo sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmStream.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sbm/sbmStream.c' object='sbm/libcdc_vdecoder_la-sbmStream.lo' libtool=yes @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -c -o sbm/libcdc_vdecoder_la-sbmStream.lo `test -f 'sbm/sbmStream.c' || echo '$(srcdir)/'`sbm/sbmStream.c
-
-sbm/libcdc_vdecoder_la-sbmFrameH264.lo: sbm/sbmFrameH264.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -MT sbm/libcdc_vdecoder_la-sbmFrameH264.lo -MD -MP -MF sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH264.Tpo -c -o sbm/libcdc_vdecoder_la-sbmFrameH264.lo `test -f 'sbm/sbmFrameH264.c' || echo '$(srcdir)/'`sbm/sbmFrameH264.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH264.Tpo sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH264.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sbm/sbmFrameH264.c' object='sbm/libcdc_vdecoder_la-sbmFrameH264.lo' libtool=yes @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -c -o sbm/libcdc_vdecoder_la-sbmFrameH264.lo `test -f 'sbm/sbmFrameH264.c' || echo '$(srcdir)/'`sbm/sbmFrameH264.c
-
-sbm/libcdc_vdecoder_la-sbmFrameH265.lo: sbm/sbmFrameH265.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -MT sbm/libcdc_vdecoder_la-sbmFrameH265.lo -MD -MP -MF sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH265.Tpo -c -o sbm/libcdc_vdecoder_la-sbmFrameH265.lo `test -f 'sbm/sbmFrameH265.c' || echo '$(srcdir)/'`sbm/sbmFrameH265.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH265.Tpo sbm/$(DEPDIR)/libcdc_vdecoder_la-sbmFrameH265.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sbm/sbmFrameH265.c' object='sbm/libcdc_vdecoder_la-sbmFrameH265.lo' libtool=yes @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_vdecoder_la_CFLAGS) $(CFLAGS) -c -o sbm/libcdc_vdecoder_la-sbmFrameH265.lo `test -f 'sbm/sbmFrameH265.c' || echo '$(srcdir)/'`sbm/sbmFrameH265.c
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libvdecoder_la_CFLAGS) $(CFLAGS) -c -o libvdecoder_la-vdecoder.lo `test -f 'vdecoder.c' || echo '$(srcdir)/'`vdecoder.c
 
 mostlyclean-libtool:
 	-rm -f *.lo
 
 clean-libtool:
 	-rm -rf .libs _libs
-	-rm -rf sbm/.libs sbm/_libs
 
 ID: $(am__tagged_files)
 	$(am__define_uniq_tagged_files); mkid -fID $$unique
@@ -654,8 +606,6 @@ clean-generic:
 distclean-generic:
 	-test -z "$(CONFIG_CLEAN_FILES)" || rm -f $(CONFIG_CLEAN_FILES)
 	-test . = "$(srcdir)" || test -z "$(CONFIG_CLEAN_VPATH_FILES)" || rm -f $(CONFIG_CLEAN_VPATH_FILES)
-	-rm -f sbm/$(DEPDIR)/$(am__dirstamp)
-	-rm -f sbm/$(am__dirstamp)
 
 maintainer-clean-generic:
 	@echo "This command is intended for maintainers to use"
@@ -666,7 +616,7 @@ clean-am: clean-generic clean-libLTLIBRARIES clean-libtool \
 	mostlyclean-am
 
 distclean: distclean-am
-	-rm -rf ./$(DEPDIR) sbm/$(DEPDIR)
+	-rm -rf ./$(DEPDIR)
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -712,7 +662,7 @@ install-ps-am:
 installcheck-am:
 
 maintainer-clean: maintainer-clean-am
-	-rm -rf ./$(DEPDIR) sbm/$(DEPDIR)
+	-rm -rf ./$(DEPDIR)
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 

@@ -37,10 +37,17 @@ extern "C" {
 #define MAX_GOP_SIZE                      63
 #define MAX_OVERLAY_SIZE                  64
 
+#define VENCODER_TMP_RATIO (14)
 
 #define VENC_BUFFERFLAG_KEYFRAME 0x00000001
 #define VENC_BUFFERFLAG_EOS 0x00000002
+#define VENC_BUFFERFLAG_THUMB 0x00000004
+
 #define H264_VERSION2_USE64 0
+
+#define WATERMARK_MAX_NUM     (5)
+#define WATERMARK_CONTEXT_LEN (23)
+#define ICON_PIC_PATH_MAX_LEN (64)
 
 typedef enum {
     PSKIP               = 0,
@@ -142,8 +149,11 @@ typedef struct EXIFInfo {
     short           ISOSpeed;//tag 0x8827
 
     srational_t    ShutterSpeedValue; //tag 0x9201
+    rational_t       Aperture; //tag 0x9202
     //srational_t    BrightnessValue;   //tag 0x9203
     srational_t    ExposureBiasValue; //tag 0x9204
+
+    rational_t       MaxAperture; //tag 0x9205
 
     short           MeteringMode; //tag 0x9207
     short           LightSource; //tag 0x9208
@@ -153,6 +163,10 @@ typedef struct EXIFInfo {
     rational_t       DigitalZoomRatio; // tag 0xA404
     short           WhiteBalance; //tag 0xA403
     short           ExposureMode; //tag 0xA402
+
+    unsigned char   subSecTime[8];
+    unsigned char   subSecTimeOrig[8];
+    unsigned char   subSecTimeDig[8];
 
     // gps info
     int            enableGpsInfo;
@@ -234,6 +248,7 @@ typedef enum VENC_PIXEL_FMT {
     VENC_PIXEL_TILE_32X32,
     VENC_PIXEL_TILE_128X32,
     VENC_PIXEL_AFBC_AW,
+    VENC_PIXEL_LBC_AW, //* for v5v200 and newer ic
 }VENC_PIXEL_FMT;
 
 typedef enum E_ISP_SCALER_RATIO {
@@ -261,6 +276,12 @@ typedef struct VencBaseConfig {
     void*             pVeOpsSelf;
 
     unsigned char     bOnlyWbFlag;
+
+    //* for v5v200 and newer ic
+    unsigned char     bLbcLossyComEnFlag2x;
+    unsigned char     bLbcLossyComEnFlag2_5x;
+    unsigned char     bIsVbvNoCache;
+	//* end
 }VencBaseConfig;
 
 /**
@@ -328,16 +349,29 @@ typedef struct VencROIConfig {
     VencRect                sRect;
 }VencROIConfig;
 
-typedef struct VencH264FixQP {
+typedef struct VencFixQP {
     int                     bEnable;
     int                     nIQp;
     int                     nPQp;
-}VencH264FixQP;
+}VencFixQP;
+
+typedef struct VencCopyROIConfig {
+    int                     bEnable;
+    int                     num; /* (0~16) */
+    VencRect                sRect[16];
+    unsigned char         *pRoiYAddrVir;
+    unsigned char         *pRoiCAddrVir;
+    unsigned long         pRoiYAddrPhy;
+    unsigned long         pRoiCAddrPhy;
+}VencCopyROIConfig;
+
 
 typedef enum {
     AW_CBR = 0,
     AW_VBR = 1,
     AW_AVBR = 2,
+    AW_QPMAP = 3,
+    AW_FIXQP = 4,
 }VENC_RC_MODE;
 
 typedef struct VencInputBuffer {
@@ -348,12 +382,15 @@ typedef struct VencInputBuffer {
     unsigned char* pAddrPhyC;
     unsigned char* pAddrVirY;
     unsigned char* pAddrVirC;
+    int            nWidth;
+    int            nHeight;
+    int            nAlign;
     int            bEnableCorp;
     VencRect       sCropInfo;
 
     int            ispPicVar;
     int            ispPicVarChroma;     //chroma  filter  coef[0-63],  from isp
-    int            bUseInputBufferRoi;
+    int			   bUseInputBufferRoi;
     VencROIConfig  roi_param[8];
     int            bAllocMemSelf;
     int            nShareBufFd;
@@ -374,8 +411,8 @@ typedef struct FrameInfo {
 typedef struct VeProcSet {
     unsigned char               bProcEnable;
     unsigned int                nProcFreq;
-    unsigned int                nStatisBitRateTime;
-    unsigned int                nStatisFrRateTime;
+	unsigned int				nStatisBitRateTime;
+	unsigned int				nStatisFrRateTime;
 }VeProcSet;
 
 typedef struct VeProcEncInfo {
@@ -397,42 +434,42 @@ typedef struct VeProcEncInfo {
     int                         nFrameIndex;
     int                         nTotalIndex;
 
-    unsigned int                uMaxBitRate;
-    int                         nMinStaticPercent;
+	unsigned int				uMaxBitRate;
+	int 						nQuality;
 
-    VENC_RC_MODE                eRcMode;
-    VencH264FixQP               fix_qp;
-    int                         i_qp_offset;
+	VENC_RC_MODE				eRcMode;
+	VencFixQP                   fix_qp;
+	int 						i_qp_offset;
     int                         qp_max;
     int                         qp_min;
 
-    unsigned int                AFBC_Enable;
-    unsigned int                rot_angle;
-    unsigned char               filter3d_level;
+	unsigned int 				AFBC_Enable;
+	unsigned int				rot_angle;
+	unsigned char				filter3d_level;
 
-    int                         crop_left;
-    int                         crop_top;
-    int                         crop_width;
-    int                         crop_height;
+	int 						crop_left;
+	int 						crop_top;
+	int 						crop_width;
+	int 						crop_height;
 
-    unsigned int                qp_offset1;
-    unsigned int                qp_offset2;
-    unsigned int                qp_offset3;
-    unsigned int                qp_offset4;
-    unsigned int                qp_offset5;
-    unsigned int                qp_offset6;
-    unsigned int                qp_offset7;
-    unsigned int                qp_offset8;
+	unsigned int				qp_offset1;
+	unsigned int				qp_offset2;
+	unsigned int				qp_offset3;
+	unsigned int				qp_offset4;
+	unsigned int				qp_offset5;
+	unsigned int				qp_offset6;
+	unsigned int				qp_offset7;
+	unsigned int				qp_offset8;
 
-    unsigned int                avr_bit_rate;
-    unsigned int                real_bit_rate;
-    unsigned int                avr_frame_rate;
-    unsigned int                real_frame_rate;
+	unsigned int				avr_bit_rate;
+	unsigned int				real_bit_rate;
+	unsigned int				avr_frame_rate;
+	unsigned int				real_frame_rate;
 
-    int                         vbv_size;
-    int                         UnusedBufferSize;
-    int                         nValidFrameNum;
-    int                         nValidDataSize;
+	int							vbv_size;
+	int							UnusedBufferSize;
+	int							nValidFrameNum;
+	int							nValidDataSize;
 }VeProcEncInfo;
 
 typedef struct VencOutputBuffer {
@@ -445,6 +482,8 @@ typedef struct VencOutputBuffer {
     unsigned char* pData1;
 
     FrameInfo       frame_info;
+    unsigned int   nSize2;
+    unsigned char* pData2;
 }VencOutputBuffer;
 
 typedef struct VencAllocateBufferParam {
@@ -463,6 +502,7 @@ typedef struct VencH264AspectRatio {
 typedef struct VencSaveBSFile {
     char filename[256];
     unsigned char save_bsfile_flag;
+    unsigned char force_save_bsfile_flag;
     unsigned int save_start_time;
     unsigned int save_end_time;
 }VencSaveBSFile;
@@ -497,6 +537,8 @@ typedef struct VencH264VideoSignal {
     VENC_VIDEO_FORMAT video_format;
 
     unsigned char full_range_flag;
+    unsigned char transfer_characteristics;
+    unsigned char matrix_coefficients;
 
     VENC_COLOR_SPACE src_colour_primaries;
     VENC_COLOR_SPACE dst_colour_primaries;
@@ -528,9 +570,12 @@ typedef struct VencSize {
 }VencSize;
 
 typedef enum VENC_VIDEO_GOP_MODE {
-    AW_NORMALP       = 0,                 //one p ref frame
-    AW_DOUBLEP       = 1,                 //double p ref frames
-    AW_SMARTP        = 2,                 //double p ref frames and use virtual i frame
+    AW_NORMALP         = 1,//one p ref frame
+    AW_ADVANCE_SINGLE  = 2,
+    AW_DOUBLEP         = 3,
+    AW_SPECIAL_DOUBLE  = 4,
+    AW_SPECIAL_SMARTP  = 5,//double p ref frames and use virtual i frame,but virtual i ref virtual i
+    AW_SMARTP          = 6,//double p ref frames and use virtual i frame
 }VENC_VIDEO_GOP_MODE;
 
 typedef struct VencAdvancedRefParam {
@@ -547,19 +592,6 @@ typedef struct VencGopParam {
     unsigned int               nSpInterval;     //user set special p frame ref interval
     VencAdvancedRefParam       sRefParam;       //user set advanced ref frame mode
 }VencGopParam;
-
-typedef struct VencH264Param {
-    VencH264ProfileLevel    sProfileLevel;
-    int                     bEntropyCodingCABAC; /* 0:CAVLC 1:CABAC*/
-    VencQPRange               sQPRange;
-    int                     nFramerate; /* fps*/
-    int                     nBitrate;   /* bps*/
-    int                     nMaxKeyInterval;
-    VENC_CODING_MODE        nCodingMode;
-    unsigned char           bLongRefEnable;
-    int                     nLongRefPoc;
-    VencGopParam            sGopParam;
-}VencH264Param;
 
 typedef struct VencCheckColorFormat {
     int                        index;
@@ -606,7 +638,7 @@ typedef struct VencH265TranS {
     //0:disable transform skip; 1:enable transform skip
     unsigned char       transform_skip_enabled_flag;
     //chroma_qp= sliece_qp+chroma_qp_offset
-    char                chroma_qp_offset;
+    int                chroma_qp_offset;
 }VencH265TranS;
 
 typedef struct VencH265SaoS {
@@ -646,7 +678,7 @@ typedef enum VENC_OVERLAY_TYPE {
 }VENC_OVERLAY_TYPE;
 
 typedef struct VencOverlayCoverYuvS {
-     //1:use the cover yuv; 0:transform the argb data to yuv and cover
+     //1:use the cover yuv; 0:transform the argb data to yuv ,then cover
      unsigned char       use_cover_yuv_flag;
      unsigned char       cover_y; //the value of cover y
      unsigned char       cover_u; //the value of cover u
@@ -664,13 +696,38 @@ typedef struct VencOverlayHeaderS {
     VENC_OVERLAY_TYPE   overlay_type;       //reference define of VENC_OVERLAY_TYPE
     unsigned char*      overlay_blk_addr;   //the vir addr of overlay block
     unsigned int        bitmap_size;        //the size of bitmap
+
+    //* for v5v200 and newer ic
+    unsigned int        bforce_reverse_flag;
+    unsigned int        reverse_unit_mb_w_minus1;
+    unsigned int        reverse_unit_mb_h_minus1;
+    //* end
+
 }VencOverlayHeaderS;
 
 typedef struct VencOverlayInfoS {
     unsigned char               blk_num; //num of overlay region
     VENC_OVERLAY_ARGB_TYPE      argb_type;//reference define of VENC_ARGB_TYPE
     VencOverlayHeaderS          overlayHeaderList[MAX_OVERLAY_SIZE];
+
+    //* for v5v200 and newer ic
+    unsigned int                invert_mode;
+    unsigned int                invert_threshold;
+    //* end
+
 }VencOverlayInfoS;
+
+typedef struct VencWatermarkItemS {
+    unsigned int start_pos_x;
+    unsigned int start_pos_y;
+    unsigned char context[WATERMARK_CONTEXT_LEN];
+}VencWatermarkItemS;
+
+typedef struct VencWatermarkInfoS {
+    unsigned int       item_num;
+    VencWatermarkItemS item[WATERMARK_MAX_NUM];
+    unsigned char      icon_pic_path[ICON_PIC_PATH_MAX_LEN];
+}VencWatermarkInfoS;
 
 typedef struct VencBrightnessS {
     unsigned int               dark_th; //dark threshold, default 60, range[0, 255]
@@ -730,10 +787,10 @@ typedef enum VENC_INDEXTYPE {
     /**< reference type: unsigned int */
     VENC_IndexParamResetEnc,
     /**< reference type: */
-    VENC_IndexParamSaveBSFile,
-    /**< reference type: VencSaveBSFile */
-    VENC_IndexParamHorizonFlip,
-    /**< reference type: unsigned int */
+	VENC_IndexParamSaveBSFile,
+	/**< reference type: VencSaveBSFile */
+	VENC_IndexParamHorizonFlip,
+	/**< reference type: unsigned int */
 
     /* check capabiliy */
     VENC_IndexParamMAXSupportSize,
@@ -755,7 +812,7 @@ typedef enum VENC_INDEXTYPE {
     VENC_IndexParamH264CyclicIntraRefresh,
     /**< reference type: VencCyclicIntraRefresh */
     VENC_IndexParamH264FixQP,
-    /**< reference type: VencH264FixQP */
+    /**< reference type: VencFixQP */
     VENC_IndexParamH264SVCSkip,
     /**< reference type: VencH264SVCSkip */
     VENC_IndexParamH264AspectRatio,
@@ -769,6 +826,8 @@ typedef enum VENC_INDEXTYPE {
     VENC_IndexParamChmoraGray,
     /**< reference type: unsigned char */
     VENC_IndexParamIQpOffset,
+    /**< reference type: constant QP */
+    VENC_IndexParamH264ConstantQP,
     /**< reference type: int */
     /* jpeg param */
     VENC_IndexParamJpegQuality            = 0x200,
@@ -854,6 +913,29 @@ typedef enum VENC_INDEXTYPE {
     VENC_IndexParamGetThumbYUV,
     /**< reference type: E_ISP_SCALER_RATIO */
     VENC_IndexParamSetThumbScaler,
+    /**< reference type: unsigned char */
+    VENC_IndexParamAdaptiveIntraInP,
+    /**< reference type: VencBaseConfig */
+    VENC_IndexParamUpdateBaseInfo,
+
+    /**< reference type: unsigned char */
+    VENC_IndexParamFillingCbr,
+
+    /**< reference type: unsigned char */
+    VENC_IndexParamRoi,
+
+    /**< reference type: unsigned int */
+    /* drop the frame that bitstreamLen exceed vbv-valid-size */
+    VENC_IndexParamDropOverflowFrame,
+
+    /**< reference type: unsigned int; 0: day, 1: night*/
+    VENC_IndexParamIsNightCaseFlag,
+
+    /**< reference type: unsigned int; 0: normal case, 1: ipc case*/
+    VENC_IndexParamProductCase,
+
+    /**< reference type: VencWatermarkInfoS */
+    VENC_IndexParamSetOverlayByWatermark,
 }VENC_INDEXTYPE;
 
 typedef enum VENC_RESULT_TYPE {
@@ -865,6 +947,11 @@ typedef enum VENC_RESULT_TYPE {
     VENC_RESULT_NOT_SUPPORT     = 4,
     VENC_RESULT_BITSTREAM_IS_EMPTY = 5,
     VENC_RESULT_NO_MEMORY     = 6,
+    VENC_RESULT_NO_RESOURCE     = 7,
+    VENC_RESULT_NULL_PTR     = 8,
+    VENC_RESULT_DROP_FRAME   = 9,
+
+    VENC_RESULT_EFUSE_ERROR  = 25,
 }VENC_RESULT_TYPE;
 
 typedef enum {
@@ -897,7 +984,7 @@ typedef struct VbvInfo {
 typedef enum {
     VENC_H265ProfileMain        = 1,
     VENC_H265ProfileMain10      = 2,
-    VENC_H264ProfileMainStill   = 3
+    VENC_H265ProfileMainStill   = 3
 }VENC_H265PROFILETYPE;
 
 typedef enum {
@@ -929,27 +1016,63 @@ typedef struct {
 }VencH265ProfileLevel;
 
 typedef struct {
-    VENC_RC_MODE            eRcMode;
-    unsigned int            uStatTime;
-    unsigned int            uInputFrmRate;
-    unsigned int            uOutputFrmRate;
     unsigned int            uMaxBitRate;
-    unsigned int            uMinIprop;
-    unsigned int            uMaxIprop;
-    int                     nMaxReEncodeTimes;
-    unsigned char           bQpMapEn;
-    int                     nMinStaticPercent;
-    unsigned int            uMaxStaticIQp;
+//  unsigned int            uRatioChangeQp; //range[50,100], default:85
+    unsigned int            nMovingTh;      //range[1,31], 1:all frames are moving,
+                                            //            31:have no moving frame, default: 20
+    int                     nQuality;       //range[1,10], 1:worst quality, 10:best quality
+}VencVbrParam;
+
+typedef struct {
+    unsigned char mode_ctrl_en;
+    unsigned char *p_info;
+}VencMBModeCtrl;
+
+typedef struct {
+    VENC_RC_MODE            eRcMode;
+    unsigned char           bUseSetMadThrdFlag;
+    unsigned char           uMadThrdI[12]; //range 0-255
+    unsigned char           uMadThrdP[12]; //range 0-255
+    unsigned char           uMadThrdB[12]; //no support
+    unsigned int            uStatTime;      //range [1,10], default:1
     unsigned int            uMinIQp;
-    unsigned int            uMaxIQp;
+    int                     nMaxReEncodeTimes; //default use one time
+
+    VencVbrParam            sVbrParam;      //valid only at AW_VBR/AW_AVBR
+    VencFixQP               sFixQp;         //valid only at AW_FIXQP
+    VencMBModeCtrl          sQpMap;         //valid only at AW_QPMAP
+
+    unsigned int            uRowQpDelta; //no support
+    unsigned int            uDirectionThrd; //no support
+    unsigned int            uQpDeltaLevelI; //no support
+    unsigned int            uQpDeltaLevelP; //no support
+    unsigned int            uQpDeltaLevelB; //no support
+    unsigned int            uInputFrmRate;  //no support
+    unsigned int            uOutputFrmRate; //no support
+    unsigned int            uFluctuateLevel;//no support
+    unsigned int            uMinIprop;      //no support
+    unsigned int            uMaxIprop;      //no support
 }VencRcParam;
+
+typedef struct VencH264Param {
+    VencH264ProfileLevel    sProfileLevel;
+    int                     bEntropyCodingCABAC; /* 0:CAVLC 1:CABAC*/
+    VencQPRange               sQPRange;
+    int                     nFramerate; /* fps*/
+    int                     nSrcFramerate; /* fps*/
+    int                     nBitrate;   /* bps*/
+    int                     nMaxKeyInterval;
+    VENC_CODING_MODE        nCodingMode;
+    VencGopParam            sGopParam;
+    VencRcParam             sRcParam;
+}VencH264Param;
 
 typedef struct {
     int                     idr_period;
     VencH265ProfileLevel    sProfileLevel;
-    int                     bLongTermRef;
     VencQPRange               sQPRange;
     int                     nFramerate; /* fps*/
+    int                     nSrcFramerate; /* fps*/
     int                     nBitrate;   /* bps*/
     int                     nIntraPeriod;
     int                     nGopSize;
@@ -1028,25 +1151,21 @@ typedef struct {
     unsigned int sum_mad;
     unsigned int sum_qp;
     unsigned long long sum_sse;
+    unsigned int avg_sse;
 }VencMBSumInfo;
 
 typedef struct {
-    unsigned char mb_qp         : 6; // {5:0}
-    unsigned char mb_skip_flag  : 1; // {6}
-    unsigned char mb_en         : 1; // {7}
+    unsigned char mb_qp; // {5:0}
+    unsigned char mb_skip_flag; // {6}
+    unsigned char mb_en; // {7}
 }VencMBModeCtrlInfo;
 
 typedef struct {
-    unsigned char mode_ctrl_en;
-    VencMBModeCtrlInfo *p_info;
-}VencMBModeCtrl;
-
-typedef struct {
     unsigned char hp_filter_en;
-    unsigned int hpf_coef_shift;
-    unsigned int hpf_coef_th;
-    unsigned int hpf_mad_th;
-    unsigned int hpf_contrast_th;
+    unsigned int hp_coef_shift; //* range[0 ~ 7],  default: 3
+    unsigned int hp_coef_th;    //* range[0 ~ 7],  default: 5
+    unsigned int hp_contrast_th;//* range[0 ~ 63], default: 0
+    unsigned int hp_mad_th;     //* range[0 ~ 63], default: 0
 }VencHighPassFilter;
 
 typedef struct {
@@ -1090,10 +1209,52 @@ typedef struct {
     unsigned int  log2_max_mv_len_ver;
 }VencVUIBitstreamRestriction;
 
+typedef struct {
+    unsigned char* pAddrPhyY;
+    unsigned char* pAddrPhyC0;
+    unsigned char* pAddrPhyC1;
+    unsigned char* pAddrVirY;
+    unsigned char* pAddrVirC;
+    unsigned int   nWidth;
+    unsigned int   nHeight;
+             int   colorFormat;
+
+}VencIspBufferInfo;
+
+typedef struct {
+    unsigned int      bScaleFlag;
+    unsigned int      nRotateAngle;//* 0: no rotate; 1: 90; 2: 180; 3: 270;
+    unsigned int      bHorizonflipFlag;
+
+    unsigned int      bOverlayerFlag;
+    VencOverlayInfoS *pOverlayerInfo;
+
+    unsigned int      bCropFlag;
+    VencRect         *pCropInfo;
+
+    //* yuv2yuv, 0: disable; 1: BT601 to YCC; 2: YCC to BT601;
+    //*                      3: BT709 to YCC; 4: YCC to BT709;
+    unsigned int      nColorSpaceYuv2Yuv;
+    //* rgb2yuv, 0: BT601, 1: BT709, 2: YCC
+    unsigned int      nColorSpaceRgb2Yuv;
+
+}VencIspFunction;
+
 int AWJpecEnc(JpegEncInfo* pJpegInfo, EXIFInfo* pExifInfo,
     void* pOutBuffer, int* pOutBufferSize);
-
+int AWCropYuv(VencIspBufferInfo* pInBuffer, VencRect* pCropInfo,
+    VencIspBufferInfo* pOutBuffer);
 typedef void* VideoEncoder;
+
+typedef void* VideoEncoderIsp;
+
+VideoEncoderIsp* VideoEncIspCreate();
+void VideoEncIspDestroy(VideoEncoderIsp* pEncIsp);
+int VideoEncIspFunction(VideoEncoderIsp* pEncIsp,
+                              VencIspBufferInfo* pInBuffer,
+                              VencIspBufferInfo* pOutBuffer,
+                              VencIspFunction* pIspFunction);
+
 
 VideoEncoder* VideoEncCreate(VENC_CODEC_TYPE eCodecType);
 void VideoEncDestroy(VideoEncoder* pEncoder);
@@ -1124,6 +1285,7 @@ void VideoEncoderGetVeIommuAddr(VideoEncoder* pEncoder, struct user_iommu_param 
 void VideoEncoderFreeVeIommuAddr(VideoEncoder* pEncoder, struct user_iommu_param *pIommuBuf);
 
 int VideoEncoderSetFreq(VideoEncoder* pEncoder, int nVeFreq);
+void VideoEncoderSetDdrMode(VideoEncoder* pEncoder, int nDdrType);
 
 #endif    //_VENCODER_H_
 

@@ -15,8 +15,6 @@ LOCAL_INCLUDE = -I../include \
                 -I$(top_srcdir)/ \
                 -I$(top_srcdir)/include \
                 -I$(top_srcdir)/openmax/omxcore \
-                -I$(top_srcdir)/openmax/include \
-                -I$(top_srcdir)/openmax/omxcore/include \
                 -I$(top_srcdir)/base/include \
                 -I$(top_srcdir)/ve/include
 
@@ -25,8 +23,10 @@ libOmxCore_la_CPPFLAGS += $(LOCAL_INCLUDE)
 
 libOmxCore_la_LDFLAGS = $(LDFLAGS_CDCG)
 
-libOmxCore_la_LIBADD = $(top_builddir)/base/libcdc_base.la \
-                       $(top_builddir)/vdecoder/libvdecoder.la \
-                       $(top_builddir)/memory/libMemAdapter.la
-LOCAL_LIB = -ldl -lpthread
+libOmxCore_la_LIBADD = $(top_srcdir)/base/libcdc_base.la \
+                       $(top_srcdir)/vdecoder/libvdecoder.la \
+                       $(top_srcdir)/memory/libMemAdapter.la
+LOCAL_LIB = -ldl -lpthread 
 libOmxCore_la_LDFLAGS += $(LOCAL_LIB)
+
+

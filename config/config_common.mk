@@ -21,11 +21,24 @@ SDK_LEVEL_L := 21
 SDK_LEVEL_M := 23
 SDK_LEVEL_N := 24
 SDK_LEVEL_O := 26
+SDK_LEVEL_P := 28
+
+ifeq ($(word 1,$(sort $(PLATFORM_SDK_VERSION) $(SDK_LEVEL_P))), $(SDK_LEVEL_P))
+LOCAL_CFLAGS += -DCONF_PIE_AND_NEWER
+PIE_AND_NEWER = yes
+LOCAL_32_BIT_ONLY := true
+LOCAL_CFLAGS += -Wno-error=unused-variable -Wno-error=unused-function -Wno-error=unused-label -Wno-error=unused-value \
+             -Wno-error=unused-parameter -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=format -Wno-error=return-type
+
+else
+PIE_AND_NEWER = no
+endif
 
 ifeq ($(word 1,$(sort $(PLATFORM_SDK_VERSION) $(SDK_LEVEL_O))), $(SDK_LEVEL_O))
 OREO_AND_NEWER = yes
 LOCAL_CFLAGS += -DCONF_OREO_AND_NEWER
 LOCAL_CFLAGS += -DCONFIG_VE_IPC_ENABLE
+LOCAL_32_BIT_ONLY := true
 else
 OREO_AND_NEWER = no
 endif
@@ -94,5 +107,8 @@ endif
 # for debug afbc function
 #LOCAL_CFLAGS += -DENABLE_AFBC=1
 
-#LOCAL_CFLAGS += -DCONF_USE_IOMMU
+ifeq ($(USE_IOMMU), true)
+LOCAL_CFLAGS += -DCONF_USE_IOMMU
+endif
+
 LOCAL_CFLAGS += -DCONFIG_VE_IPC_ENABLE

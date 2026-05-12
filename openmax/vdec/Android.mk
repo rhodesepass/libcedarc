@@ -12,7 +12,8 @@ LOCAL_SRC_FILES:= src/omx_vdec.c src/omx_vdec_port.c \
                                  src/omx_vdec_aw_decoder_android.cpp \
                                  looper/omx_thread.c \
                                  looper/omx_mutex.c \
-                                 looper/omx_sem.c
+                                 looper/omx_sem.c \
+				src/omx_deinterlace.cpp
 
 LOCAL_C_INCLUDES:= $(OMX_TOP)/omxcore/include  \
                    $(OMX_TOP)/include/     \

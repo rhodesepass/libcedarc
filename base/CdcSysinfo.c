@@ -14,7 +14,7 @@
 */
 
 
-#include "log.h"
+#include "cdc_log.h"
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -23,6 +23,10 @@
 #include <sys/ioctl.h>
 
 #include <CdcSysinfo.h>
+
+//* should include other  '*.h'  before CdcMalloc.h
+#include "CdcMalloc.h"
+
 
 #define NODE_DDR_FREQ    "/sys/class/devfreq/sunxi-ddrfreq/cur_freq"
 static int readNodeValue(const char *node, char * strVal, size_t size)
@@ -103,3 +107,5 @@ int CdcGetSysinfoChipId(void)
     }
     return ret;
 }
+
+

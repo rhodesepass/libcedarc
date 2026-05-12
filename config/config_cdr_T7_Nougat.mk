@@ -25,23 +25,21 @@ LOCAL_CFLAGS += -DCONFIG_VE_IPC_ENABLE
 ## 7. iommu
 #LOCAL_CFLAGS += -DCONF_USE_IOMMU
 
-## 8. for the function of hdr and afbc
-#LOCAL_CFLAGS += -DCONF_SURPPORT_METADATA_BUFFER
-
-## 9. for the function of VE frequency setup
+## 8. for the function of VE frequency setup
 #LOCAL_CFLAGS += -DCONF_VE_FREQ_ENABLE_SETUP
 
-## 10. now, the function of openmax-di just work well on h6/h3/T7 platform.
+## 9. now, the function of openmax-di just work well on h6/h3/T7 platform.
 LOCAL_CFLAGS += -DCONF_ENABLE_OPENMAX_DI_FUNCTION
 
-## 11. config kernel bitwide value explicitly as 64 FOR DI process.
+## 10. config kernel bitwide value explicitly as 64 FOR DI process.
 LOCAL_CFLAGS += -DCONF_KERN_BITWIDE=64
 
-## 12. DI process 3 input pictures. Otherwise, 2 input pictures would be processed anyway.
+## 11. DI process 3 input pictures. Otherwise, 2 input pictures would be processed anyway.
 LOCAL_CFLAGS += -DCONF_DI_PROCESS_3_PICTURE
 
-## 13: Deinterlace V2X Support // new just support in H6/T7
+## 12: Deinterlace V2X Support // new just support in H6/T7
 LOCAL_CFLAGS += -DCONF_DI_V2X_SUPPORT
 
-## 14: If u want to perform di mulplex, enable it.
+## 13: If u want to perform di mulplex, enable it.
 LOCAL_CFLAGS += -DCONF_DI_MULPLEX
+

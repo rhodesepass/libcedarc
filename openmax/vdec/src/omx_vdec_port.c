@@ -18,7 +18,7 @@
  */
 
 #define LOG_TAG "omx_vdec"
-#include "log.h"
+#include "cdc_log.h"
 
 #include "omx_vdec_port.h"
 #include <string.h>
@@ -41,7 +41,7 @@ void doEmptyThisBuffer(AwOmxVdecPort* mPort, OMX_BUFFERHEADERTYPE* pBufferHeader
                 mPort->m_sBufList.nWritePos = 0;
         }
 
-        OMX_LOGV("nTimeStamp[%lld], nAllocLen[%d], nFilledLen[%d],"
+        logv("nTimeStamp[%lld], nAllocLen[%d], nFilledLen[%d],"
               "nOffset[%d], nFlags[0x%x], nOutputPortIndex[%d], nInputPortIndex[%d],"
             "mPort->m_sBufList.nSizeOfList:%ld",
             pBufferHeader->nTimeStamp,(int)pBufferHeader->nAllocLen,
@@ -61,21 +61,20 @@ void doEmptyThisBuffer(AwOmxVdecPort* mPort, OMX_BUFFERHEADERTYPE* pBufferHeader
     }
     else
     {
-        OMX_LOGE("error port!!!!");
+        loge("error port!!!!");
         return;
     }
 }
 
 void doSetPortMarkBuffer(AwOmxVdecPort* mPort, OMX_MARKTYPE* pMarkBuf)
 {
-    OMX_LOGD("mark buffer, port:%s", isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
+    logd("mark buffer, port:%s", isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
     if(!mPort->pMarkBuf)
         mPort->pMarkBuf = pMarkBuf;
 }
 
 void doFillThisBuffer(AwOmxVdecPort* mPort, OMX_BUFFERHEADERTYPE* pBufferHeader)
 {
-    OMX_LOGV("fill this buffer:%p", pBufferHeader);
     if(!isInputPort(mPort))
     {
         OmxAcquireMutex(mPort->m_bufMutex);
@@ -91,7 +90,7 @@ void doFillThisBuffer(AwOmxVdecPort* mPort, OMX_BUFFERHEADERTYPE* pBufferHeader)
     }
     else
     {
-        OMX_LOGE("error port!!!!");
+        loge("error port!!!!");
         return;
     }
 }
@@ -139,7 +138,7 @@ OMX_BUFFERHEADERTYPE* doRequestPortBuffer(AwOmxVdecPort* mPort)
 
     if(pBufHdr == NULL)
     {
-        OMX_LOGD("fatal error! pInBufHdr is NULL, check code!");
+        logd("fatal error! pInBufHdr is NULL, check code!");
         OmxReleaseMutex(mPort->m_bufMutex);
         return NULL;
     }
@@ -165,20 +164,34 @@ void returnPortBuffer(AwOmxVdecPort* mPort)
 OMX_ERRORTYPE AwOmxVdecPortGetDefinitioin(AwOmxVdecPort* mPort,
                                           OMX_PARAM_PORTDEFINITIONTYPE *value)
 {
+    //OMX should tell upper layer the info, i.e, gstreamer would use them to map buffer to memory.
+    if(!isInputPort(mPort))
+    {
+        //mPort->m_sPortDefType.nBufferAlignment = 16;
+        //mPort->m_sPortDefType.bBuffersContiguous = 1;
+        mPort->m_sPortDefType.format.video.nSliceHeight =
+            mPort->m_sPortDefType.format.video.nFrameHeight;
+        mPort->m_sPortDefType.format.video.nStride =
+            mPort->m_sPortDefType.format.video.nFrameWidth;
+    }
     memcpy(value, &mPort->m_sPortDefType, sizeof(OMX_PARAM_PORTDEFINITIONTYPE));
-    OMX_LOGV("port:%s, width = %lu, height = %lu,"
-          "nPortIndex[%lu], nBufferCountActual[%lu], nBufferCountMin[%lu], nBufferSize[%lu]",
+    logv("port:%s, width = %lu, height = %lu,"
+          "nPortIndex[%lu], nBufferCountActual[%lu], nBufferCountMin[%lu], nBufferSize[%lu]"
+          " Alignment[%lu], Contignuous[%d].",
          isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out",
          mPort->m_sPortDefType.format.video.nFrameWidth,
          mPort->m_sPortDefType.format.video.nFrameHeight,
          mPort->m_sPortDefType.nPortIndex,
          mPort->m_sPortDefType.nBufferCountActual,
          mPort->m_sPortDefType.nBufferCountMin,
-         mPort->m_sPortDefType.nBufferSize);
+         mPort->m_sPortDefType.nBufferSize,
+         mPort->m_sPortDefType.nBufferAlignment,
+         mPort->m_sPortDefType.bBuffersContiguous);
 
     if (mPort->m_sBufList.nAllocSize == mPort->m_sPortDefType.nBufferCountActual)
     {
         mPort->m_sPortDefType.bPopulated = OMX_TRUE;
+        mPort->bPopulated = OMX_TRUE;
     }
 
     return OMX_ErrorNone;
@@ -187,7 +200,7 @@ OMX_ERRORTYPE AwOmxVdecPortGetDefinitioin(AwOmxVdecPort* mPort,
 OMX_ERRORTYPE AwOmxVdecPortSetDefinitioin(AwOmxVdecPort* mPort,
                                           OMX_PARAM_PORTDEFINITIONTYPE *value)
 {
-    OMX_LOGD("port:%s,nBufferCountActual = %lu, mBufferCntActual = %lu",
+    logd("port:%s,nBufferCountActual = %lu, mBufferCntActual = %lu",
         isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out",
         value->nBufferCountActual, mPort->m_BufferCntActual);
 
@@ -200,11 +213,11 @@ OMX_ERRORTYPE AwOmxVdecPortSetDefinitioin(AwOmxVdecPort* mPort,
                     value->nBufferCountActual - mPort->m_BufferCntActual;
             if(mPort->mExtraBufferNum < 0)
             {
-                OMX_LOGE("error: mExtraOutBufferNum is %ld, modify it to 4\n", mPort->mExtraBufferNum);
+                loge("error: mExtraOutBufferNum is %ld, modify it to 4\n", mPort->mExtraBufferNum);
                 mPort->mExtraBufferNum = DISPLAY_HOLH_BUFFER_NUM_DEFAULT;
             }
         }
-        OMX_LOGD("gqy****port, extbuf:%ld", mPort->mExtraBufferNum);
+        logd("gqy****port, extbuf:%ld", mPort->mExtraBufferNum);
         OmxAcquireMutex(mPort->m_bufMutex);
 
         if(mPort->m_sBufList.pBufArr != NULL)
@@ -213,7 +226,7 @@ OMX_ERRORTYPE AwOmxVdecPortSetDefinitioin(AwOmxVdecPort* mPort,
         if(mPort->m_sBufList.pBufHdrList != NULL)
             free(mPort->m_sBufList.pBufHdrList);
 
-        OMX_LOGD("PORT:%s, x allocate %lu buffers.",
+        logd("PORT:%s, x allocate %lu buffers.",
                 isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out",
                 value->nBufferCountActual);
         mPort->m_sBufList.pBufArr
@@ -239,8 +252,8 @@ OMX_ERRORTYPE AwOmxVdecPortSetDefinitioin(AwOmxVdecPort* mPort,
     mPort->m_BufferCntActual = value->nBufferCountActual;
 
     memcpy(&mPort->m_sPortDefType, value, sizeof(OMX_PARAM_PORTDEFINITIONTYPE));
-    OMX_LOGV("port:%s, width = %lu, height = %lu,"
-          "nPortIndex[%lu], nBufferCountActual[%lu], nBufferCountMin[%lu], nBufferSize[%lu]",
+    logv("port:%s, width = %lu, height = %lu,"
+          "nPortIndex[%lu], nBufferCountActual[%lu], nBufferCountMin[%lu], nBufferSize[%lu], %s %s",
          isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out",
          mPort->m_sPortDefType.format.video.nFrameWidth,
          mPort->m_sPortDefType.format.video.nFrameHeight,
@@ -253,6 +266,7 @@ OMX_ERRORTYPE AwOmxVdecPortSetDefinitioin(AwOmxVdecPort* mPort,
     if (mPort->m_sBufList.nAllocSize < mPort->m_sPortDefType.nBufferCountActual)
     {
         mPort->m_sPortDefType.bPopulated = OMX_FALSE;
+        mPort->bPopulated = OMX_FALSE;
     }
     if (mPort->m_sPortDefType.bEnabled != mPort->bEnabled)
     {
@@ -262,14 +276,60 @@ OMX_ERRORTYPE AwOmxVdecPortSetDefinitioin(AwOmxVdecPort* mPort,
 
 }
 
+OMX_ERRORTYPE AwOmxVdecPortUpdateDefinitioin(AwOmxVdecPort* mPort)
+{
+    logv("port:%s, mBufferCntActual = %lu  nBufferCountActual = %lu",
+        isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out",
+        mPort->m_BufferCntActual, mPort->m_sPortDefType.nBufferCountActual);
+
+    if(1)
+    {
+        OMX_U32       nIndex;
+        mPort->m_BufferCntActual = mPort->m_sPortDefType.nBufferCountActual;
+
+        OmxAcquireMutex(mPort->m_bufMutex);
+
+        if(mPort->m_sBufList.pBufArr != NULL)
+            free(mPort->m_sBufList.pBufArr);
+
+        if(mPort->m_sBufList.pBufHdrList != NULL)
+            free(mPort->m_sBufList.pBufHdrList);
+
+        mPort->m_sBufList.pBufArr
+            = (OMX_BUFFERHEADERTYPE*)malloc(sizeof(OMX_BUFFERHEADERTYPE)*
+            mPort->m_sPortDefType.nBufferCountActual);
+        mPort->m_sBufList.pBufHdrList
+            = (OMX_BUFFERHEADERTYPE**)malloc(sizeof(OMX_BUFFERHEADERTYPE*)*
+            mPort->m_sPortDefType.nBufferCountActual);
+        for(nIndex = 0; nIndex < mPort->m_sPortDefType.nBufferCountActual; nIndex++)
+        {
+            OMX_CONF_INIT_STRUCT_PTR (&mPort->m_sBufList.pBufArr[nIndex],
+                                      OMX_BUFFERHEADERTYPE);
+        }
+
+        mPort->m_sBufList.nSizeOfList       = 0;
+        mPort->m_sBufList.nAllocSize        = 0;
+        mPort->m_sBufList.nWritePos         = 0;
+        mPort->m_sBufList.nReadPos          = 0;
+        mPort->m_sBufList.nAllocBySelfFlags = 0;
+        mPort->m_sBufList.nBufNeedSize      = mPort->m_sPortDefType.nBufferCountActual;
+        mPort->m_sBufList.eDir              = isInputPort(mPort)?OMX_DirInput:OMX_DirOutput;
+        OmxReleaseMutex(mPort->m_bufMutex);
+
+    }
+    return OMX_ErrorNone;
+
+}
+
+
 OMX_ERRORTYPE AwOmxVdecPortSetFormat(AwOmxVdecPort* mPort, OMX_VIDEO_PARAM_PORTFORMATTYPE *value)
 {
     OMX_ERRORTYPE eError = OMX_ErrorNone;
-    OMX_LOGV(" OMX_IndexParamVideoPortFormat, port:%s",isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
+    logv(" OMX_IndexParamVideoPortFormat, port:%s",isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
 
     if (value->nIndex > mPort->m_sPortFormatType.nIndex)
     {
-        OMX_LOGE("erro: pParamData->nIndex > m_sPortFormatType.nIndex");
+        loge("erro: pParamData->nIndex > m_sPortFormatType.nIndex");
     }
     else
     {
@@ -281,11 +341,11 @@ OMX_ERRORTYPE AwOmxVdecPortSetFormat(AwOmxVdecPort* mPort, OMX_VIDEO_PARAM_PORTF
 OMX_ERRORTYPE AwOmxVdecPortGetFormat(AwOmxVdecPort* mPort, OMX_VIDEO_PARAM_PORTFORMATTYPE *value)
 {
     OMX_ERRORTYPE eError = OMX_ErrorNone;
-    OMX_LOGV(" OMX_IndexParamVideoPortFormat, port:%s",isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
+    logv(" OMX_IndexParamVideoPortFormat, port:%s",isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
 
     if (value->nIndex > mPort->m_sPortFormatType.nIndex)
     {
-        OMX_LOGE("erro: pParamData->nIndex > m_sPortFormatType.nIndex");
+        loge("erro: pParamData->nIndex[%lu] > m_sPortFormatType.nIndex[%lu]", value->nIndex, mPort->m_sPortFormatType.nIndex);
         if(!isInputPort(mPort))
         {
             mPort->m_sPortFormatType.eColorFormat = COLOR_FORMAT_DEFAULT;
@@ -351,7 +411,7 @@ OMX_ERRORTYPE AwOmxVdecPortGetProfileLevel(AwOmxVdecPort* mPort,
             = sizeof(SupportedHEVCProfileLevels) / sizeof (VIDEO_PROFILE_LEVEL_TYPE);
         break;
     default:
-        OMX_LOGW("OMX_IndexParamVideoProfileLevelQuerySupported, Format[0x%x] not support",
+        logw("OMX_IndexParamVideoProfileLevelQuerySupported, Format[0x%x] not support",
               mPort->m_sPortDefType.format.video.eCompressionFormat);
         return OMX_ErrorBadParameter;
     }
@@ -359,7 +419,7 @@ OMX_ERRORTYPE AwOmxVdecPortGetProfileLevel(AwOmxVdecPort* mPort,
     if(((int)value->nProfileIndex < 0)
         || (value->nProfileIndex >= (nNumberOfProfiles - 1)))
     {
-        OMX_LOGW("pParamProfileLevel->nProfileIndex[0x%x] error!",
+        logw("pParamProfileLevel->nProfileIndex[0x%x] error!",
              (unsigned int)value->nProfileIndex);
         return OMX_ErrorBadParameter;
     }
@@ -376,7 +436,7 @@ OMX_ERRORTYPE AwOmxVdecPortGetProfileLevel(AwOmxVdecPort* mPort,
     }
     else
     {
-        OMX_LOGW("pProfileLevel->nProfile error!");
+        logw("pProfileLevel->nProfile error!");
         eError = OMX_ErrorNoMore;
     }
     return eError;
@@ -390,7 +450,7 @@ OMX_ERRORTYPE AwOmxVdecPortPopBuffer(AwOmxVdecPort* mPort,
                                         OMX_IN    OMX_BOOL               bAllocBySelfFlags)
 {
     OMX_S8 nIndex = 0x0;
-    OMX_LOGD("*******port pop buffer:%s", isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
+    logd("*******port pop buffer:%s", isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out");
 
     OmxAcquireMutex(mPort->m_bufMutex);
     if(nSizeBytes != mPort->m_sPortDefType.nBufferSize || mPort->m_sPortDefType.bPopulated)
@@ -442,8 +502,10 @@ OMX_ERRORTYPE AwOmxVdecPortPopBuffer(AwOmxVdecPort* mPort,
     mPort->m_sBufList.nAllocSize++;
 
     if (mPort->m_sBufList.nAllocSize == mPort->m_sPortDefType.nBufferCountActual)
+    {
         mPort->m_sPortDefType.bPopulated = OMX_TRUE;
-
+        mPort->bPopulated = OMX_TRUE;
+    }
     OmxReleaseMutex(mPort->m_bufMutex);
     return OMX_ErrorNone;
 }
@@ -452,18 +514,17 @@ OMX_ERRORTYPE AwOmxVdecPortFreeBuffer(AwOmxVdecPort* mPort,
                                       OMX_IN  OMX_BUFFERHEADERTYPE* pBufferHdr)
 {
 
-    OMX_LOGD("port:%s, pBufferHdr:%p", isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out", pBufferHdr);
+    logd("port:%s, pBufferHdr:%p", isInputPort(mPort)?"<<<<<<<<in":">>>>>>>out", pBufferHdr);
 
     OMX_U32 nIndex;
-
     OmxAcquireMutex(mPort->m_bufMutex);
-    for(nIndex = 0; nIndex < mPort->m_sBufList.nBufNeedSize; nIndex++)
+    for(nIndex = 0; nIndex < mPort->m_sPortDefType.nBufferCountActual; nIndex++)
     {
         if(pBufferHdr == &mPort->m_sBufList.pBufArr[nIndex])
             break;
     }
 
-    if(nIndex == mPort->m_sBufList.nBufNeedSize)
+    if(nIndex == mPort->m_sPortDefType.nBufferCountActual)
     {
         OmxReleaseMutex(mPort->m_bufMutex);
         return OMX_ErrorBadParameter;
@@ -476,8 +537,10 @@ OMX_ERRORTYPE AwOmxVdecPortFreeBuffer(AwOmxVdecPort* mPort,
     mPort->m_sBufList.nAllocSize--;
 
     if(mPort->m_sBufList.nAllocSize == 0)
+    {
         mPort->m_sPortDefType.bPopulated = OMX_FALSE;
-
+        mPort->bPopulated = OMX_FALSE;
+    }
     OmxReleaseMutex(mPort->m_bufMutex);
     return OMX_ErrorNone;
 
@@ -494,7 +557,8 @@ OMX_ERRORTYPE AwOmxVdecPortSetCallbacks(AwOmxVdecPort* mPort,
     return OMX_ErrorNone;
 }
 
-OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* pInPort, OMX_VIDEO_CODINGTYPE type)
+OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* pInPort, OMX_VIDEO_CODINGTYPE type,
+                OMX_BOOL bIsSecureVideoFlag)
 {
     OMX_U32       nIndex;
     pInPort->mExtraBufferNum    = 0;
@@ -506,6 +570,7 @@ OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* pInPort, OMX_VIDEO_CODINGTYPE t
     pInPort->m_sPortDefType.bEnabled                        = OMX_TRUE;
     pInPort->bEnabled                                       = OMX_TRUE;
     pInPort->m_sPortDefType.bPopulated                      = OMX_FALSE;
+    pInPort->bPopulated                                     = OMX_FALSE;
     pInPort->m_sPortDefType.eDomain                         = OMX_PortDomainVideo;
     pInPort->m_sPortDefType.format.video.nFrameWidth        = WIDTH_DEFAULT;
     pInPort->m_sPortDefType.format.video.nFrameHeight       = HEIGHT_DEFAULT;
@@ -513,15 +578,13 @@ OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* pInPort, OMX_VIDEO_CODINGTYPE t
     pInPort->m_sPortDefType.format.video.eCompressionFormat = type;
     pInPort->m_sPortDefType.format.video.cMIMEType          = (OMX_STRING)"";
 
-#if 0
-    if(pInPort->bIsSecureVideoFlag == OMX_TRUE)
+    if(bIsSecureVideoFlag == OMX_TRUE)
     {
         pInPort->m_sPortDefType.nBufferCountMin    = NUM_IN_BUFFERS_SECURE;
         pInPort->m_sPortDefType.nBufferCountActual = NUM_IN_BUFFERS_SECURE;
         pInPort->m_sPortDefType.nBufferSize        = OMX_VIDEO_DEC_INPUT_BUFFER_SIZE_SECURE;
     }
     else
-#endif
     {
         pInPort->m_sPortDefType.nBufferCountMin    = NUM_IN_BUFFERS;
         pInPort->m_sPortDefType.nBufferCountActual = NUM_IN_BUFFERS;
@@ -575,7 +638,7 @@ OMX_ERRORTYPE AwOmxVdecInPortInit(AwOmxVdecPort* pInPort, OMX_VIDEO_CODINGTYPE t
 }
 
 
-OMX_ERRORTYPE AwOmxVdecOutPortInit(AwOmxVdecPort* pOutPort)
+OMX_ERRORTYPE AwOmxVdecOutPortInit(AwOmxVdecPort* pOutPort, OMX_BOOL bIsSecureVideoFlag)
 {
     OMX_U32  nIndex;
     pOutPort->mExtraBufferNum = 0;
@@ -588,6 +651,7 @@ OMX_ERRORTYPE AwOmxVdecOutPortInit(AwOmxVdecPort* pOutPort)
     pOutPort->m_sPortDefType.bEnabled                  = OMX_TRUE;
     pOutPort->bEnabled                                 = OMX_TRUE;
     pOutPort->m_sPortDefType.bPopulated                = OMX_FALSE;
+    pOutPort->bPopulated                               = OMX_FALSE;
     pOutPort->m_sPortDefType.eDomain                   = OMX_PortDomainVideo;
     pOutPort->m_sPortDefType.format.video.cMIMEType    = (OMX_STRING)"YUV420";
     pOutPort->m_sPortDefType.format.video.nFrameWidth  = WIDTH_DEFAULT;
@@ -603,14 +667,12 @@ OMX_ERRORTYPE AwOmxVdecOutPortInit(AwOmxVdecPort* pOutPort)
 
     pOutPort->m_sPortDefType.format.video.eColorFormat = COLOR_FORMAT_DEFAULT;
 
-#if 0
-    if(pOutPort->mIsSecureVideoFlag == OMX_TRUE)
+    if(bIsSecureVideoFlag == OMX_TRUE)
     {
         pOutPort->m_sPortDefType.nBufferCountMin      = MAX_NUM_OUT_BUFFERS_SECURE;
         pOutPort->m_sPortDefType.nBufferCountActual   = MAX_NUM_OUT_BUFFERS_SECURE;
     }
     else
-#endif
     {
         pOutPort->m_sPortDefType.nBufferCountMin      = MAX_NUM_OUT_BUFFERS;
         pOutPort->m_sPortDefType.nBufferCountActual   = MAX_NUM_OUT_BUFFERS;

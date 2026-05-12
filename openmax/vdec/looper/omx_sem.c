@@ -16,7 +16,7 @@
  */
 
 #define LOG_TAG "omx_sem"
-#include "log.h"
+#include "cdc_log.h"
 #include "omx_sem.h"
 #include <sys/prctl.h>
 #include <malloc.h>

@@ -20,12 +20,12 @@
 #include "fbm.h"
 #include "videoengine.h"
 #include "veAdapter.h"
-#include "CdcUtil.h"
+#include "CdcIonUtil.h"
 
 #include "memoryAdapter.h"
 #include "gralloc_metadata/sunxi_metadata_def.h"
 
-#include <log.h>
+#include <cdc_log.h>
 #include <cdc_version.h>
 #include <stdio.h>
 
@@ -35,10 +35,14 @@
 #include <sys/time.h>
 #include <sys/ioctl.h>
 #include <fcntl.h>
+#include "aftertreatment.h"
+#include "CdcIniparserapi.h"
+#include "CdcSinkInterface.h"
+#include "CdcTimeUtil.h"
 
-#ifdef __ANDROID__
-#include <cutils/properties.h>
-#endif
+
+//* should include other  '*.h'  before CdcMalloc.h
+#include "CdcMalloc.h"
 
 #define DEBUG_SAVE_BITSTREAM    (0)
 #define DEBUG_SAVE_PICTURE      (0)
@@ -49,23 +53,33 @@
 #define DEBUG_MAX_FRAME_IN_LIST 16
 
 #define DEBUG_MAKE_SPECIAL_STREAM (0)
-#define SPECIAL_STREAM_FILE "/data/camera/special.awsp"
-#if DEBUG_SAVE_BITSTREAM
-const char* fpStreamPath = "/data/camera/bitstream.dat";
-static FILE* fpStream = NULL;
-#endif
+#define PIC_SAVE_FILE "/data/camera/picture.dat"
+#define BIT_STREAM_FILE "/data/camera/bitstream.dat"
 
 #define CHECK_METADATA_INFO (0)
+#define DECODER_SHOW_DETIAL_LOG (0)
 
 //* setup the ve freq
 
 #ifdef CONF_VE_FREQ_ENABLE_SETUP
-#define VE_FREQ_SETTING_VALUE (696) //* just for h265 on h6
+#ifdef CONF_CERES_VE_FREQ_ENABLE_SETUP
+#define VE_FREQ_SETTING_VALUE (576) //* just for h265 on a100
+#else
+#define VE_FREQ_SETTING_VALUE (648) //* just for h265 on h6
+#endif
 #endif
 
 //* for check the proc info
 #define ENABLE_SET_PROC_INFO (0)
 #define SET_PROC_INFO_FREQ   (60)
+
+
+#define dy_log(fmt, arg...) do{ \
+    if(p->bShowLogFlag == 1) \
+        logi(fmt, arg); \
+    else \
+        logv(fmt, arg); \
+}while(0)
 
 int bDynamicShowLogFlag;
 extern const char* strCodecFormat[];
@@ -129,13 +143,21 @@ typedef struct VideoDecoderContext
 
     VideoDecoderDebugContext debug;
     struct ScMemOpsS *memops;
+    int                 bInterVe;
+    ATMInstant          pATM;
     int                 nIonFd;
-    int                 nSavePicCount;
+    int                 nDecFrameCount;
+
+    int                 bSaveSpecialStreamFlag;
+
+    int                 bShowSpeedInfo;
+    int                 bShowLogFlag;
+    CdcSinkInterface*   pBSSink;
+    CdcSinkInterface*   pPicSink;
 }VideoDecoderContext;
 
 static int  DecideStreamBufferSize(VideoDecoderContext* p);
 static void UpdateVideoStreamInfo(VideoDecoderContext* p, VideoPicture* pPicture);
-static void CheckConfiguration(VideoDecoderContext* p);
 extern void ConvertPixelFormat(VideoPicture* pPictureIn, VideoPicture* pPictureOut);
 extern int  RotatePicture0Degree(VideoPicture* pPictureIn,
                              VideoPicture* pPictureOut,
@@ -148,6 +170,7 @@ int CheckSbmDataFirstLastFlag(VideoDecoder*        pDecoder,
                           VideoStreamDataInfo* pDataInfo,
                           int                  nStreamBufIndex);
 
+#if(CHECK_METADATA_INFO)
 static void printfMetaDataInfo(struct sunxi_metadata* pSunxi_metadata)
 {
 
@@ -194,25 +217,102 @@ maxDML = %d, minDML = %d",
         pSunxi_metadata->afbc_head.block_layout);
 
 };
+#endif
 
-static inline int64_t VdecoderGetCurrentTime(void)
+static int DebugCheckConfig(VideoDecoderContext* p)
 {
-    struct timeval tv;
-    int64_t time;
-    gettimeofday(&tv,NULL);
-    time = tv.tv_sec*1000000 + tv.tv_usec;
-    return time;
+    CdcSinkParam nSinkParm;
+    int bSaveStreamFlag = 0;
+    int bSavePicFlag = 0;
+
+    //* save bitstream
+#if DEBUG_SAVE_BITSTREAM
+    bSaveStreamFlag = 1;
+#if DEBUG_MAKE_SPECIAL_STREAM
+    p->bSaveSpecialStreamFlag = 1;
+#endif
+#endif
+
+    if(bSaveStreamFlag == 0)
+    {
+        bSaveStreamFlag = CdcGetConfigParamterInt("vdecoder_save_bitstream", 0);
+    }
+
+    if(bSaveStreamFlag == 1)
+    {
+        nSinkParm.pFileName = CdcGetConfigParamterString("vdecoder_save_bitstream_path","null");
+        p->bSaveSpecialStreamFlag =  CdcGetConfigParamterInt("vdecoder_save_special_bitstream", 0);
+        if(nSinkParm.pFileName == NULL)
+            nSinkParm.pFileName = BIT_STREAM_FILE;
+        p->pBSSink = CdcSinkIFCreate(CDC_SINK_TYPE_BS);
+        if(p->pBSSink)
+        {
+            nSinkParm.nLen = strlen(nSinkParm.pFileName) + 1;
+            CdcSinkSetParam(p->pBSSink, &nSinkParm);
+        }
+    }
+
+    //* save picture
+#if DEBUG_SAVE_PICTURE
+    bSavePicFlag = 1;
+#endif
+
+    if(bSavePicFlag == 0)
+        bSavePicFlag = CdcGetConfigParamterInt("vdecoder_save_picture_en", 0);
+
+    if(bSavePicFlag == 1)
+    {
+        nSinkParm.bMd5Open = 0;
+        nSinkParm.nStartNum = CdcGetConfigParamterInt("vdecoder_save_picture_start_num", 0);
+        nSinkParm.nToatalNum = CdcGetConfigParamterInt("vdecoder_save_picture_total_num", 0);
+        nSinkParm.pFileName = CdcGetConfigParamterString("vdecoder_save_picture_path","null");
+        p->pPicSink = CdcSinkIFCreate(CDC_SINK_TYPE_PIC);
+        if(nSinkParm.pFileName == NULL)
+        {
+            nSinkParm.nStartNum = 0;
+            nSinkParm.nToatalNum = 10;
+            nSinkParm.pFileName = PIC_SAVE_FILE;
+            nSinkParm.bMd5Open = 1;
+        }
+        if(p->pPicSink)
+        {
+            nSinkParm.nLen = strlen(nSinkParm.pFileName) + 1;
+            CdcSinkSetParam(p->pPicSink, &nSinkParm);
+        }
+    }
+
+    //* show speed info
+#if AW_VDECODER_SPEED_INFO
+    p->bShowSpeedInfo = 1;
+#endif
+    if(p->bShowSpeedInfo == 0)
+    {
+        p->bShowSpeedInfo = CdcGetConfigParamterInt("vdecoder_show_speed_info", 0);
+    }
+
+    //* printf detail log
+#if DECODER_SHOW_DETIAL_LOG
+    p->bShowLogFlag = 1;
+#endif
+
+    if(p->bShowLogFlag == 0)
+    {
+        p->bShowLogFlag = CdcGetConfigParamterInt("vdecoder_printf_log", 0);
+        log_set_level(CdcGetConfigParamterInt("cdc_log_level", 4));
+        loge("now cedarc log level:%d", CdcGetConfigParamterInt("cdc_log_level", 4));
+    }
+    return 0;
 }
 
 VideoDecoder* CreateVideoDecoder(void)
 {
+    CdcMallocCheckFlag();
+
     bDynamicShowLogFlag = 0;
 
-    LogVersionInfo();
+    //LogVersionInfo();
 
     VideoDecoderContext* p;
-
-    logd("CreateVideoDecoder ****");
 
     p = (VideoDecoderContext*)malloc(sizeof(VideoDecoderContext));
     if(p == NULL)
@@ -229,19 +329,9 @@ VideoDecoder* CreateVideoDecoder(void)
     p->partialStreamDataInfo[1].nStreamIndex = 1;
     p->partialStreamDataInfo[1].nPts         = -1;
 
-    p->nIonFd = open("/dev/ion", O_RDONLY, 0);
-    if (p->nIonFd <= 0)
-    {
-        loge("vdecoder open /dev/ion failed \n");
-        free(p);
-        return NULL;
-    }
+    DebugCheckConfig(p);
+    logi("CreateVideoDecoder p:%p", p);
 
-    logv("create a video decoder with handle=%p", p);
-
-#if DEBUG_SAVE_BITSTREAM
-    fpStream = fopen(fpStreamPath, "wb");
-#endif
     return (VideoDecoder*)p;
 }
 
@@ -251,7 +341,7 @@ void DestroyVideoDecoder(VideoDecoder* pDecoder)
     //int bSecureosEn = 0;
     //int bVirMallocSbm = 0;
 
-    logv("DestroyVideoDecoder, pDecoder=%p", pDecoder);
+    logi("DestroyVideoDecoder, pDecoder=%p", pDecoder);
 
     p = (VideoDecoderContext*)pDecoder;
 
@@ -309,23 +399,26 @@ void DestroyVideoDecoder(VideoDecoder* pDecoder)
 
     //* the memory space for codec specific data was allocated in InitializeVideoDecoder.
     if(p->videoStreamInfo.pCodecSpecificData != NULL)
+    {
         free(p->videoStreamInfo.pCodecSpecificData);
+        p->videoStreamInfo.pCodecSpecificData = NULL;
+    }
 
-    if(p->memops)
-        CdcMemClose(p->memops);
+    CdcMemClose(p->memops);
 
-    close(p->nIonFd);
-        p->nIonFd = 0;
+    if(p->bInterVe)
+        CdcVeRelease(p->vconfig.veOpsS, p->vconfig.pVeOpsSelf);
+
+    if(p->pBSSink)
+        CdcSinkIFDestory(p->pBSSink, CDC_SINK_TYPE_BS);
+
+    if(p->pPicSink)
+        CdcSinkIFDestory(p->pPicSink, CDC_SINK_TYPE_PIC);
 
     free(p);
+    p = NULL;
 
-#if DEBUG_SAVE_BITSTREAM
-    if(fpStream)
-    {
-        fclose(fpStream);
-        fpStream = NULL;
-    }
-#endif
+    //CdcMallocReport();
     return;
 }
 
@@ -341,10 +434,24 @@ int InitializeVideoDecoder(VideoDecoder* pDecoder, VideoStreamInfo* pVideoInfo, 
         pVconfig->nVeFreq = VE_FREQ_SETTING_VALUE;
     #endif
 
-    logd("*** pVconfig->nVeFreq = %d",pVconfig->nVeFreq);
+    if(pVconfig->bThumbnailMode == 0)
+    {
+        LogVersionInfo();
+        logd("*** pVconfig->nVeFreq = %d",pVconfig->nVeFreq);
+    }
 
-    pVconfig->bSetProcInfoEnable = ENABLE_SET_PROC_INFO;
-    pVconfig->nSetProcInfoFreq   = SET_PROC_INFO_FREQ;
+    if(pVconfig->bSetProcInfoEnable == 0)
+    {
+        pVconfig->bSetProcInfoEnable = ENABLE_SET_PROC_INFO;
+        pVconfig->nSetProcInfoFreq   = SET_PROC_INFO_FREQ;
+    }
+    else
+    {
+        if(pVconfig->nSetProcInfoFreq == 0)
+            pVconfig->nSetProcInfoFreq   = SET_PROC_INFO_FREQ;
+    }
+    if(pVconfig->bSecureosEn == 1)
+        pVconfig->bSetProcInfoEnable = 0;
 
     //* check codec format.
     if(pVideoInfo->eCodecFormat > VIDEO_CODEC_FORMAT_MAX ||
@@ -361,20 +468,83 @@ int InitializeVideoDecoder(VideoDecoder* pDecoder, VideoStreamInfo* pVideoInfo, 
         return VDECODE_RESULT_UNSUPPORTED;
     }
 
-    if(pVconfig->bSecureosEn == 1)
-        pVconfig->memops = SecureMemAdapterGetOpsS();
+    //* mjpeg decoder just support 16-align
+    if(pVideoInfo->eCodecFormat == VIDEO_CODEC_FORMAT_MJPEG
+        && pVconfig->nAlignStride > 16)
+    {
+        int nWidth = pVideoInfo->nWidth;
+        if(pVconfig->bScaleDownEn == 1 && pVconfig->nHorizonScaleDownRatio !=0)
+            nWidth = pVideoInfo->nWidth >> pVconfig->nHorizonScaleDownRatio;
+
+        if(nWidth > 0 && (nWidth%pVconfig->nAlignStride) != 0)
+        {
+            logw("change nAlignStride from %d to 16, \
+            as width of mjpeg decoder just support 16-align", pVconfig->nAlignStride);
+            pVconfig->nAlignStride = 16;
+        }
+    }
+
+    if(pVconfig->memops == NULL)
+    {
+        logd("user not set memops, we get internal!");
+        if(pVconfig->bSecureosEn == 1)
+            p->memops = SecureMemAdapterGetOpsS();
+        else
+            p->memops = MemAdapterGetOpsS();
+    }
     else
-        pVconfig->memops = MemAdapterGetOpsS();
+    {
+        p->memops = pVconfig->memops;
+    }
 
-    p->memops = pVconfig->memops;
+    if(pVconfig->veOpsS == NULL)
+    {
+        logd("user not set veops, we get internal!");
+        pVconfig->veOpsS = GetVeOpsS(VE_OPS_TYPE_NORMAL);
+        VeConfig mVeConfig;
+        memset(&mVeConfig, 0, sizeof(VeConfig));
+        mVeConfig.nDecoderFlag = 1;
+        mVeConfig.nEncoderFlag = 0;
+        mVeConfig.nFormat      = pVideoInfo->eCodecFormat;
+        mVeConfig.nWidth       = pVideoInfo->nWidth;
+        mVeConfig.nVeFreq      = pVconfig->nVeFreq;
+        mVeConfig.memops       = p->memops;
 
-    if(CdcMemOpen(p->memops) < 0)
+        if(pVconfig->bIsTvStream == 1)
+        {
+            mVeConfig.nResetVeMode = RESET_VE_SPECIAL;
+        }
+        else
+        {
+            mVeConfig.nResetVeMode = RESET_VE_NORMAL;
+        }
+        pVconfig->pVeOpsSelf = CdcVeInit(pVconfig->veOpsS, &mVeConfig);
+
+        uint64_t nICVersion = CdcVeGetIcVeVersion(pVconfig->veOpsS, pVconfig->pVeOpsSelf);
+        if(nICVersion == 0x3101000012010
+           && pVideoInfo->eCodecFormat == VIDEO_CODEC_FORMAT_VP9)
+        {
+            CdcVeRelease(pVconfig->veOpsS, pVconfig->pVeOpsSelf);
+            pVconfig->veOpsS = GetVeOpsS(VE_OPS_TYPE_VP9);
+            pVconfig->pVeOpsSelf = CdcVeInit(pVconfig->veOpsS,&mVeConfig);
+        }
+        p->bInterVe = 1;
+    }
+
+    pVconfig->memops = p->memops;
+    if(CdcMemOpen2(p->memops,(void*)pVconfig->veOpsS, pVconfig->pVeOpsSelf) < 0)
         return -1;
 
+    if(pVconfig->bATMFlag)
+    {
+        p->pATM = ATMCreate(p->memops, pVconfig->veOpsS, pVconfig->pVeOpsSelf);
+        ATMInitialize(p->pATM);
+    }
     //* print video stream information.
     {
         logv("Video Stream Information:");
-        logv("     codec          = %s", strCodecFormat[pVideoInfo->eCodecFormat - VIDEO_CODEC_FORMAT_MIN]);
+        logv("     codec          = %s",
+            strCodecFormat[pVideoInfo->eCodecFormat - VIDEO_CODEC_FORMAT_MIN]);
         logv("     width          = %d pixels", pVideoInfo->nWidth);
         logv("     height         = %d pixels", pVideoInfo->nHeight);
         logv("     frame rate     = %d",        pVideoInfo->nFrameRate);
@@ -418,20 +588,29 @@ int InitializeVideoDecoder(VideoDecoder* pDecoder, VideoStreamInfo* pVideoInfo, 
     if(pVconfig->nDecodeSmoothFrameBufferNum <= 0
        || pVconfig->nDecodeSmoothFrameBufferNum > 16)
     {
-        logw("warning: the nDecodeSmoothFrameBufferNum is %d",
+        if(pVconfig->bThumbnailMode == 0)
+        {
+            logw("warning: the nDecodeSmoothFrameBufferNum is %d",
             pVconfig->nDecodeSmoothFrameBufferNum);
+        }
     }
     if(pVconfig->nDeInterlaceHoldingFrameBufferNum <= 0
        || pVconfig->nDeInterlaceHoldingFrameBufferNum > 16)
     {
-        logw("warning: the nDeInterlaceHoldingFrameBufferNum is %d",
+        if(pVconfig->bThumbnailMode == 0)
+        {
+            logw("warning: the nDeInterlaceHoldingFrameBufferNum is %d",
             pVconfig->nDeInterlaceHoldingFrameBufferNum);
+        }
     }
     if(pVconfig->nDisplayHoldingFrameBufferNum <= 0
        || pVconfig->nDisplayHoldingFrameBufferNum > 16)
     {
-        logw("warning: the nDisplayHoldingFrameBufferNum is %d",
+        if(pVconfig->bThumbnailMode == 0)
+        {
+            logw("warning: the nDisplayHoldingFrameBufferNum is %d",
             pVconfig->nDisplayHoldingFrameBufferNum);
+        }
     }
     if(pVideoInfo->nHeight >= 3840 || pVideoInfo->nWidth >= 5120)//5K
     {
@@ -475,21 +654,32 @@ int InitializeVideoDecoder(VideoDecoder* pDecoder, VideoStreamInfo* pVideoInfo, 
     else if(pVideoInfo->eCodecFormat == VIDEO_CODEC_FORMAT_H264)
     {
        nSbmType = SBM_TYPE_FRAME_AVC;
-	   if((pVideoInfo->nCodecSpecificDataLen > 0) &&
+       if((pVideoInfo->nCodecSpecificDataLen > 0) &&
           (pVideoInfo->pCodecSpecificData != NULL))//frame package  or ts stream package
         {
             if((pVideoInfo->pCodecSpecificData[0] == 0x01) &&
-               (pVideoInfo->nCodecSpecificDataLen >= 7))//the first byte 01, junge one sps or many sps
+               (pVideoInfo->nCodecSpecificDataLen >= 7))
+            //the first byte 01, junge one sps or many sps
             {
                  mSbmConfig.nNaluLength = (pVideoInfo->pCodecSpecificData[4]&0x03) + 1;
                  logv("calculate mSbmConfig->nNaluLength= %d\n",mSbmConfig.nNaluLength);
-			}
-		}
+            }
+        }
+    }
+    else if(pVideoInfo->eCodecFormat == VIDEO_CODEC_FORMAT_AVS2)
+    {
+        nSbmType = SBM_TYPE_FRAME_AVS2;
     }
     else
         nSbmType = SBM_TYPE_STREAM;
     #endif
-	p->pSbm[0] = GetSbmInterface(nSbmType);
+
+#if 0
+    if(mSbmConfig.bSecureVideoFlag)
+        nSbmType = SBM_TYPE_STREAM;
+#endif
+
+    p->pSbm[0] = GetSbmInterface(nSbmType);
 
     if(p->pSbm[0] == NULL)
     {
@@ -544,44 +734,26 @@ int InitializeVideoDecoder(VideoDecoder* pDecoder, VideoStreamInfo* pVideoInfo, 
         }
     }
 #endif //DEBUG_SAVE_FRAME_TIM
-#if DEBUG_SAVE_BITSTREAM
-   logd("%d\n", p->videoStreamInfo.nCodecSpecificDataLen);
-   logd("pts=0\n");
-   if(p->videoStreamInfo.nCodecSpecificDataLen > 0)
-   {
-       fwrite(p->videoStreamInfo.pCodecSpecificData, 1,
-        p->videoStreamInfo.nCodecSpecificDataLen, fpStream);
-   }
-#endif //DEBUG_SAVE_BITSTREAM
-#if DEBUG_MAKE_SPECIAL_STREAM
-   if(1)
-   {
-        remove(SPECIAL_STREAM_FILE);  //if the awsp file exist, remove it
-        FILE *fp = fopen(SPECIAL_STREAM_FILE, "ab");
-        if(fp == NULL)
-        {
-            loge(" make special stream open file error, initial  ");
-        }
-        else
-        {
-            char mask[16] = "awspcialstream";
-            logd(" make special stream save special data size: %d ", \
-                pVideoInfo->nCodecSpecificDataLen);
-            fwrite(mask, 14, sizeof(char), fp);
-            fwrite(&pVideoInfo->eCodecFormat, 1, sizeof(int), fp);
-            fwrite(&pVideoInfo->nWidth, 1, sizeof(int), fp);
-            fwrite(&pVideoInfo->nHeight, 1, sizeof(int), fp);
-            fwrite(&pVideoInfo->bIs3DStream, 1, sizeof(int), fp);
-            fwrite(&pVideoInfo->nCodecSpecificDataLen, 1, sizeof(int), fp);
-            if(pVideoInfo->nCodecSpecificDataLen != 0)
-            {
-                fwrite(pVideoInfo->pCodecSpecificData, 1, \
-                    pVideoInfo->nCodecSpecificDataLen, fp);
-            }
-            fclose(fp);
-        }
-   }
-#endif//DEBUG_MAKE_SPECIAL_STREAM
+
+    if(p->pBSSink != NULL)
+    {
+        logd("%d\n", p->videoStreamInfo.nCodecSpecificDataLen);
+        logd("pts=0\n");
+        CdcBitStream nBitSteram;
+        nBitSteram.pData = (void*)p->videoStreamInfo.pCodecSpecificData;
+        nBitSteram.nLen = p->videoStreamInfo.nCodecSpecificDataLen;
+        nBitSteram.mHead.mMask[0] = 'a';
+        nBitSteram.mHead.mMask[1] = 'w';
+        nBitSteram.mHead.mMask[2] = 's';
+        nBitSteram.mHead.mMask[3] = 'p';
+        nBitSteram.mHead.mLen = nBitSteram.nLen;
+        nBitSteram.mHead.mBSIndex = 0;
+        nBitSteram.mHead.mPts = 0;
+        if(p->bSaveSpecialStreamFlag)
+            nBitSteram.nAddHead = 1;
+
+        CdcSinkWriteBSData(p->pBSSink, &nBitSteram);
+    }
     return 0;
 }
 
@@ -655,6 +827,7 @@ int DecoderSetSpecialData(VideoDecoder* pDecoder, void *pArg)
     return ret;
 }
 
+#if DEBUG_SAVE_FRAME_TIME
 static int decoderSendToDisplayPictureNum(VideoDecoder* pDecoder, int nStreamIndex)
 {
     VideoDecoderContext* p;
@@ -671,9 +844,10 @@ static int decoderSendToDisplayPictureNum(VideoDecoder* pDecoder, int nStreamInd
     }
     return FbmGetDisplayBufferNum(pFbm);
 }
-
+#endif
 
 #define DEBUG_VDECODER_SWAP(a,b,tmp) {(tmp)=(a);(a)=(b);(b)=(tmp);}
+
 static void DebugUpDateCostTimeList(float *list, float time)
 {
     int i;
@@ -734,6 +908,7 @@ static void DebugShowValidPicList(int *list, int index)
                 l[8],l[9],l[10],l[11],  l[12],l[13],l[14],l[15]);
     }
 }
+
 static void DebugDecoderSpeedInfo(VideoDecoder* pDecoder)
 {
     VideoDecoderContext* p;
@@ -743,7 +918,7 @@ static void DebugDecoderSpeedInfo(VideoDecoder* pDecoder)
     int     nCostTime;
     float   fCostTime;
     p = (VideoDecoderContext*)pDecoder;
-    hwtime = VdecoderGetCurrentTime();
+    hwtime = DBGetCurrentTime();
     nCurrentFrameCostTime = (hwtime - p->debug.nHardwareCurrentTime);
     nCostTime = nCurrentFrameCostTime;
     fCostTime = nCostTime/1000.0;
@@ -770,7 +945,7 @@ static void DebugDecoderSpeedInfo(VideoDecoder* pDecoder)
     if(p->debug.nFrameNum > 8)
     {
         int64_t last = p->debug.nGetOneFrameFinishTime;
-         p->debug.nGetOneFrameFinishTime = VdecoderGetCurrentTime();
+         p->debug.nGetOneFrameFinishTime = DBGetCurrentTime();
          if(1)
          {
              int64_t nExtraTime = 0;
@@ -798,7 +973,7 @@ static void DebugDecoderSpeedInfo(VideoDecoder* pDecoder)
     if(p->debug.nFrameNumDuration >= nDeltaFrame)
     {
         int64_t nTime, nTotalDiff, hwDiff, hwAvgTime;
-        nTime = VdecoderGetCurrentTime();
+        nTime = DBGetCurrentTime();
         p->debug.nHardwareTotalTime += p->debug.nHardwareDuration;
         p->debug.nDuration = nTime - p->debug.nCurrentTime;
         if(1)
@@ -858,28 +1033,44 @@ static void DebugDecoderSpeedInfo(VideoDecoder* pDecoder)
         p->debug.nDuration = 0;
         p->debug.nHardwareDuration = 0;
         p->debug.nFrameNumDuration = 0;
-        p->debug.nCurrentTime = VdecoderGetCurrentTime();
+        p->debug.nCurrentTime = DBGetCurrentTime();
     }
 }
 
-#ifdef __ANDROID__
-static void checkDynamicShowLogFlag()
+static int updateProcInfo(VideoDecoderContext* p)
 {
-    char prop_value[512] = {0};
+    logv("updateProcInfo");
+    char* pDebugInfo = NULL;
+    int count = 0;
 
-    property_get("prop.cedarc.debug", prop_value, "0");
+    pDebugInfo = (char*)calloc(1, 10*1024);
+    if(pDebugInfo == NULL)
+    {
+        loge("malloc for pDebugInfo falied");
+        return -1;
+    }
 
-    if(strcmp(prop_value, "1")==0)
-    {
-        bDynamicShowLogFlag = 1;
-    }
-    else
-    {
-        bDynamicShowLogFlag = 0;
-    }
-    logv("*** bDynamicShowLogFlag = %d",bDynamicShowLogFlag);
+    count += sprintf(pDebugInfo + count, "dec: codec[0x%x], scaledown[%d,%d,%d], rotate[%d,%d], \
+extraNum[%d,%d,%d,%d]\n",
+        p->videoStreamInfo.eCodecFormat,
+        p->vconfig.bScaleDownEn,
+        p->vconfig.nHorizonScaleDownRatio,
+        p->vconfig.nVerticalScaleDownRatio,
+        p->vconfig.bRotationEn,
+        p->vconfig.nRotateDegree,
+        p->vconfig.nDeInterlaceHoldingFrameBufferNum,
+        p->vconfig.nDisplayHoldingFrameBufferNum,
+        p->vconfig.nRotateHoldingFrameBufferNum,
+        p->vconfig.nDecodeSmoothFrameBufferNum);
+
+    logv("count = %d",count);
+    CdcVeProcInfoUpdate(p->vconfig.veOpsS,p->vconfig.pVeOpsSelf,
+                         pDebugInfo, count, 0);
+
+    free(pDebugInfo);
+
+    return 0;
 }
-#endif
 
 int DecodeVideoStream(VideoDecoder* pDecoder,
                       int           bEndOfStream,
@@ -889,30 +1080,28 @@ int DecodeVideoStream(VideoDecoder* pDecoder,
 {
     int                  ret;
     VideoDecoderContext* p;
+    int bUpdateProcInfo = 0;
 
-    logi("DecodeVideoStream, pDecoder=%p, \
-            bEndOfStream=%d, bDropBFrameIfDelay=%d, nCurrentTimeUs=%lld", \
-            pDecoder, bEndOfStream, bDropBFrameIfDelay, nCurrentTimeUs);
+    p = (VideoDecoderContext*)pDecoder;
 
-   p = (VideoDecoderContext*)pDecoder;
-
-#ifdef __ANDROID__
-    checkDynamicShowLogFlag();
-#endif
+    dy_log("DecodeVideoStream, pDecoder=%p, \
+            bEndOfStream=%d, bDropBFrameIfDelay=%d, nCurrentTimeUs=%ld", \
+            pDecoder, bEndOfStream, bDropBFrameIfDelay, (long int)nCurrentTimeUs);
 
    //eVersion = VeGetIcVersion();
 
     if(p->pVideoEngine == NULL)
         return VDECODE_RESULT_UNSUPPORTED;
 
-#if AW_VDECODER_SPEED_INFO
-    p->debug.nHardwareCurrentTime = VdecoderGetCurrentTime();
-    if(p->debug.nCurrentTime == 0)
-        p->debug.nCurrentTime = p->debug.nHardwareCurrentTime;
-    if(p->debug.nStartTime == 0)
-        p->debug.nStartTime = p->debug.nHardwareCurrentTime;
-    p->debug.nValidDisplayPic = ValidPictureNum(pDecoder, 0);
-#endif //AW_VDECODER_SPEED_INFO
+    if(p->bShowSpeedInfo == 1)
+    {
+        p->debug.nHardwareCurrentTime = DBGetCurrentTime();
+        if(p->debug.nCurrentTime == 0)
+            p->debug.nCurrentTime = p->debug.nHardwareCurrentTime;
+        if(p->debug.nStartTime == 0)
+            p->debug.nStartTime = p->debug.nHardwareCurrentTime;
+        p->debug.nValidDisplayPic = ValidPictureNum(pDecoder, 0);
+    }
 
     if(bEndOfStream == 1)
     {
@@ -925,23 +1114,66 @@ int DecodeVideoStream(VideoDecoder* pDecoder,
     if(p->videoStreamInfo.bSecureStreamFlagLevel1)
         CdcMemSetup(p->memops);
 
+    if(p->vconfig.bSetProcInfoEnable && p->vconfig.nSetProcInfoFreq > 0
+        && p->nDecFrameCount%p->vconfig.nSetProcInfoFreq == 0)
+    {
+        bUpdateProcInfo = 1;
+    }
+
+    //* start update proc info
+    if(bUpdateProcInfo)
+    {
+        CdcVeProcInfoReset(p->vconfig.veOpsS, p->vconfig.pVeOpsSelf);
+    }
+
+    //* update
+    if(bUpdateProcInfo)
+    {
+        updateProcInfo(p);
+
+        if(p->pSbm[0])
+            SbmUpdateProcInfo(p->pSbm[0]);
+        if(p->pSbm[1])
+            SbmUpdateProcInfo(p->pSbm[1]);
+
+        if(p->pFbm[0])
+            FbmUpdateProcInfo(p->pFbm[0]);
+
+        if(p->pFbm[1])
+            FbmUpdateProcInfo(p->pFbm[1]);
+    }
+
+    //* also can update proc info in the inter-decode-function
     ret = VideoEngineDecode(p->pVideoEngine,
                             bEndOfStream,
                             bDecodeKeyFrameOnly,
                             bDropBFrameIfDelay,
                             nCurrentTimeUs);
+    //* finish update proc info
+    if(bUpdateProcInfo)
+    {
+        CdcVeProcInfoUpdate(p->vconfig.veOpsS, p->vconfig.pVeOpsSelf, NULL, 0, 1);
+    }
 
     if(p->videoStreamInfo.bSecureStreamFlagLevel1)
         CdcMemShutdown(p->memops);
-    logv("decode method return %s", strDecodeResult[ret-VDECODE_RESULT_MIN]);
+    dy_log("decode method return %s", strDecodeResult[ret-VDECODE_RESULT_MIN]);
 
-#if AW_VDECODER_SPEED_INFO
     if(ret == VDECODE_RESULT_FRAME_DECODED ||
        ret == VDECODE_RESULT_KEYFRAME_DECODED)
     {
+        p->nDecFrameCount++;
+        if(p->pATM != NULL)
+            ATMAfterTreat(p->pATM);
+    }
+
+
+    if(p->bShowSpeedInfo == 1
+        && (ret == VDECODE_RESULT_FRAME_DECODED
+            || ret == VDECODE_RESULT_KEYFRAME_DECODED))
+    {
         DebugDecoderSpeedInfo(pDecoder);
     }
-#endif //AW_VDECODER_SPEED_INFO
 
     //* if in thumbnail mode and picture decoded,
     //* reset the video engine to flush the picture out to FBM.
@@ -980,7 +1212,8 @@ int GetVideoStreamInfo(VideoDecoder* pDecoder, VideoStreamInfo* pVideoInfo)
     //* print video stream information.
     {
         logi("Video Stream Information:");
-        logi("     codec          = %s", strCodecFormat[pVideoInfo->eCodecFormat - VIDEO_CODEC_FORMAT_MIN]);
+        logi("     codec          = %s",
+            strCodecFormat[pVideoInfo->eCodecFormat - VIDEO_CODEC_FORMAT_MIN]);
         logi("     width          = %d pixels", pVideoInfo->nWidth);
         logi("     height         = %d pixels", pVideoInfo->nHeight);
         logi("     frame rate     = %d",        pVideoInfo->nFrameRate);
@@ -1007,10 +1240,10 @@ int RequestVideoStreamBuffer(VideoDecoder* pDecoder,
     SbmInterface*        pSbm;
     VideoDecoderContext* p;
 
-    logi("RequestVideoStreamBuffer, pDecoder=%p, nRequireSize=%d, nStreamBufIndex=%d",
-            pDecoder, nRequireSize, nStreamBufIndex);
-
     p = (VideoDecoderContext*)pDecoder;
+
+    dy_log("RequestVideoStreamBuffer, pDecoder=%p, nRequireSize=%d, nStreamBufIndex=%d",
+            pDecoder, nRequireSize, nStreamBufIndex);
 
     *ppBuf        = NULL;
     *ppRingBuf    = NULL;
@@ -1035,7 +1268,7 @@ int RequestVideoStreamBuffer(VideoDecoder* pDecoder,
     nRequireSize += p->partialStreamDataInfo[nStreamBufIndex].nLength;
     if(SbmRequestBuffer(pSbm, nRequireSize, &pMem, &nFreeSize) < 0)
     {
-        logi("request stream buffer fail,  \
+        logw("request stream buffer fail,  \
                 %d bytes valid data in SBM[%d], total buffer size is %d bytes.",
                 SbmStreamDataSize(pSbm),
                 nStreamBufIndex,
@@ -1047,7 +1280,7 @@ int RequestVideoStreamBuffer(VideoDecoder* pDecoder,
     //* check the free buffer is larger than the partial data we filled before.
     if(nFreeSize <= p->partialStreamDataInfo[nStreamBufIndex].nLength)
     {
-        logi("require stream buffer get %d bytes, \
+        logw("require stream buffer get %d bytes, \
                 but this buffer has been filled with partial \
                 frame data of %d bytes before, nStreamBufIndex=%d.",
                 nFreeSize, p->partialStreamDataInfo[nStreamBufIndex].nLength, nStreamBufIndex);
@@ -1105,6 +1338,57 @@ void FlushSbmData(VideoDecoderContext* p, SbmInterface*pSbm,
         }
     }
 }
+
+static void DebugSaveBitStream(VideoDecoderContext* p, int nIndex, int nLen, u64 nPts)
+{
+    SbmInterface* pSbm        = NULL;
+    CdcBitStream nBitSteram;
+    char* pWriteAddr          = NULL;
+    char* pSbmBufferStartAddr = NULL;
+    char* pSbmBufferEndAddr   = NULL;
+    int   nSbmBufferSize      = 0;
+
+    pSbm = p->pSbm[nIndex];
+    if(p->pBSSink != NULL)
+    {
+        logd("lenth=%d\n", nLen);
+        logd("pts=%lld\n", (long long)nPts);
+        pWriteAddr          = SbmBufferWritePointer(pSbm);
+        pSbmBufferStartAddr = SbmBufferAddress(pSbm);
+        nSbmBufferSize      = SbmBufferSize(pSbm);
+        pSbmBufferEndAddr   = pSbmBufferStartAddr + nSbmBufferSize - 1;
+        logv("%p, %p, %p, %d",pWriteAddr, pSbmBufferStartAddr,
+                              pSbmBufferEndAddr, nSbmBufferSize);
+        if(p->bSaveSpecialStreamFlag == 1)
+            nBitSteram.nAddHead = 1;
+
+        if(pWriteAddr+nLen <= pSbmBufferEndAddr)
+        {
+            nBitSteram.pData = (void*)pWriteAddr;
+            nBitSteram.nLen = nLen;
+            CdcSinkWriteBSData(p->pBSSink, &nBitSteram);
+        }
+        else
+        {
+            nBitSteram.pData = (void*)pWriteAddr;
+            nBitSteram.nLen = pSbmBufferEndAddr-pWriteAddr+1;
+            nBitSteram.mHead.mMask[0] = 'a';
+            nBitSteram.mHead.mMask[1] = 'w';
+            nBitSteram.mHead.mMask[2] = 's';
+            nBitSteram.mHead.mMask[3] = 'p';
+            nBitSteram.mHead.mLen = nBitSteram.nLen;
+            nBitSteram.mHead.mBSIndex = nIndex;
+            nBitSteram.mHead.mPts = nPts;
+            CdcSinkWriteBSData(p->pBSSink, &nBitSteram);
+
+            nBitSteram.pData = pSbmBufferStartAddr;
+            nBitSteram.nLen = nLen-(pSbmBufferEndAddr-pWriteAddr+1);
+            nBitSteram.nAddHead = 0;
+            CdcSinkWriteBSData(p->pBSSink, &nBitSteram);
+        }
+    }
+}
+
 int SubmitVideoStreamData(VideoDecoder*        pDecoder,
                           VideoStreamDataInfo* pDataInfo,
                           int                  nStreamBufIndex)
@@ -1112,15 +1396,12 @@ int SubmitVideoStreamData(VideoDecoder*        pDecoder,
     SbmInterface*                 pSbm;
     VideoDecoderContext* p;
     VideoStreamDataInfo* pPartialStreamDataInfo;
-    struct ScMemOpsS *_memops;
-    char mask[6] = "awsp";
-
-    logi("SubmitVideoStreamData, pDecoder=%p, pDataInfo=%p, nStreamBufIndex=%d",
-            pDecoder, pDataInfo, nStreamBufIndex);
 
     p = (VideoDecoderContext*)pDecoder;
 
-    _memops = p->memops;
+    dy_log("Submit, pDecoder=%p, pDataInfo=%p, Index=%d, len = %d, pts = %ld",
+            pDecoder, pDataInfo, nStreamBufIndex,
+            pDataInfo->nLength, (long int)pDataInfo->nPts);
 
     pSbm = p->pSbm[nStreamBufIndex];
 
@@ -1129,11 +1410,13 @@ int SubmitVideoStreamData(VideoDecoder*        pDecoder,
         logw("pSbm of video stream %d is NULL, SubmitVideoStreamData fail.", nStreamBufIndex);
         return -1;
     }
+
+    #if 0  // some mjpeg stream does not have the 0xFFD9
     if(p->videoStreamInfo.eCodecFormat == VIDEO_CODEC_FORMAT_MJPEG)
     {
         CheckSbmDataFirstLastFlag(pDecoder, pDataInfo, nStreamBufIndex);
     }
-
+    #endif
 
     pPartialStreamDataInfo = &p->partialStreamDataInfo[nStreamBufIndex];
 
@@ -1143,66 +1426,7 @@ int SubmitVideoStreamData(VideoDecoder*        pDecoder,
         if(pPartialStreamDataInfo->nLength != 0)    //* last frame is not complete yet.
         {
             logv("stream data frame uncomplete.");
-#if DEBUG_SAVE_BITSTREAM
-            logd("lenth=%d\n", pPartialStreamDataInfo->nLength);
-            logd("pts=%lld\n", pPartialStreamDataInfo->nPts);
-            char* pWriteAddr          = SbmBufferWritePointer(pSbm);
-            char* pSbmBufferStartAddr = SbmBufferAddress(pSbm);
-            int   nSbmBufferSize      = SbmBufferSize(pSbm);
-            char* pSbmBufferEndAddr   = pSbmBufferStartAddr + nSbmBufferSize - 1;
-            logv("%p, %p, %p, %d",pWriteAddr, pSbmBufferStartAddr,
-                                  pSbmBufferEndAddr, nSbmBufferSize);
-            if(pWriteAddr+pPartialStreamDataInfo->nLength <= pSbmBufferEndAddr)
-            {
-                fwrite(pWriteAddr, 1, pPartialStreamDataInfo->nLength, fpStream);
-            }
-            else
-            {
-                  fwrite(pWriteAddr, 1, pSbmBufferEndAddr - pWriteAddr+1, fpStream);
-                  fwrite(pSbmBufferStartAddr, 1, \
-                    pPartialStreamDataInfo->nLength-(pSbmBufferEndAddr-pWriteAddr+1), \
-                    fpStream);
-            }
-#endif
-
-#if DEBUG_MAKE_SPECIAL_STREAM
-            if(1)
-            {
-                FILE *fp = fopen(SPECIAL_STREAM_FILE, "ab");
-                if(fp == NULL)
-                {
-                    loge(" make special stream open file error, save stream ");
-                }
-                else
-                {
-                    logd(" make special stream save data size: %d ",
-                        pPartialStreamDataInfo->nLength);
-                    char* pWriteAddr          = SbmBufferWritePointer(pSbm);
-                    char* pSbmBufferStartAddr = SbmBufferAddress(pSbm);
-                    int   nSbmBufferSize      = SbmBufferSize(pSbm);
-                    char* pSbmBufferEndAddr   = pSbmBufferStartAddr + nSbmBufferSize - 1;
-
-                    fwrite(mask, 4, sizeof(char), fp);
-                    fwrite(&nStreamBufIndex, 1, sizeof(int), fp);
-                    fwrite(&pPartialStreamDataInfo->nLength, 1, sizeof(int), fp);
-                    fwrite(&pPartialStreamDataInfo->nPts, 1, sizeof(int64_t), fp);
-                    if(pWriteAddr+pPartialStreamDataInfo->nLength <= pSbmBufferEndAddr)
-                    {
-                        fwrite(pWriteAddr, 1, pPartialStreamDataInfo->nLength, fp);
-                    }
-                    else
-                    {
-                        fwrite(pWriteAddr, 1, pSbmBufferEndAddr-pWriteAddr+1, fp);
-                        fwrite(pSbmBufferStartAddr, 1, \
-                               pPartialStreamDataInfo->nLength- \
-                               (pSbmBufferEndAddr - pWriteAddr + 1), \
-                               fp);
-                    }
-                    fclose(fp);
-                }
-            }
-#endif //DEBUG_MAKE_SPECIAL_STREAM
-
+            DebugSaveBitStream(p, nStreamBufIndex, pPartialStreamDataInfo->nLength, pPartialStreamDataInfo->nPts);
             FlushSbmData(p, pSbm, pPartialStreamDataInfo);
             SbmAddStream(pSbm, pPartialStreamDataInfo);
         }
@@ -1216,9 +1440,15 @@ int SubmitVideoStreamData(VideoDecoder*        pDecoder,
         pPartialStreamDataInfo->bIsLastPart  = 0;
         pPartialStreamDataInfo->bVideoInfoFlag = pDataInfo->bVideoInfoFlag;
         pPartialStreamDataInfo->pVideoInfo     = pDataInfo->pVideoInfo;
+        pPartialStreamDataInfo->bValid       = pDataInfo->bValid;
     }
     else
     {
+        if(pPartialStreamDataInfo->pData == NULL)
+        {
+            logd("pPartialStreamDataInfo->pData == NULL");
+            pPartialStreamDataInfo->pData = pDataInfo->pData;
+        }
         pPartialStreamDataInfo->nLength += pDataInfo->nLength;
         if(pPartialStreamDataInfo->nPts == -1 && pDataInfo->nPts != -1)
             pPartialStreamDataInfo->nPts = pDataInfo->nPts;
@@ -1239,64 +1469,7 @@ int SubmitVideoStreamData(VideoDecoder*        pDecoder,
         }
 
         //* submit stream frame to the SBM.
-#if DEBUG_SAVE_BITSTREAM
-            char* pWriteAddr          = SbmBufferWritePointer(pSbm);
-            char* pSbmBufferStartAddr = SbmBufferAddress(pSbm);
-            int   nSbmBufferSize      = SbmBufferSize(pSbm);
-            char* pSbmBufferEndAddr   = pSbmBufferStartAddr + nSbmBufferSize - 1;
-            logv("%p, %p, %p, %d",pWriteAddr, pSbmBufferStartAddr,
-                                  pSbmBufferEndAddr, nSbmBufferSize);
-            if(pWriteAddr+pPartialStreamDataInfo->nLength <= pSbmBufferEndAddr)
-            {
-                fwrite(pWriteAddr, 1, pPartialStreamDataInfo->nLength, fpStream);
-            }
-            else
-            {
-                  fwrite(pWriteAddr, 1, pSbmBufferEndAddr-pWriteAddr+1, fpStream);
-                  fwrite(pSbmBufferStartAddr, 1, \
-                    pPartialStreamDataInfo->nLength- \
-                    (pSbmBufferEndAddr-pWriteAddr+1), fpStream);
-            }
-            logd("lenth=%d\n", pPartialStreamDataInfo->nLength);
-            logd("pts=%lld\n", pPartialStreamDataInfo->nPts);
-#endif
-
-#if DEBUG_MAKE_SPECIAL_STREAM
-            if(1)
-            {
-                FILE *fp = fopen(SPECIAL_STREAM_FILE, "ab");
-                if(fp == NULL)
-                {
-                    loge(" make special stream open file error, save stream ");
-                }
-                else
-                {
-                    logd(" make special stream save data size: %d ",\
-                        pPartialStreamDataInfo->nLength);
-                    char* pWriteAddr          = SbmBufferWritePointer(pSbm);
-                    char* pSbmBufferStartAddr = SbmBufferAddress(pSbm);
-                    int   nSbmBufferSize      = SbmBufferSize(pSbm);
-                    char* pSbmBufferEndAddr   = pSbmBufferStartAddr + nSbmBufferSize - 1;
-
-                    fwrite(mask, 4, sizeof(char), fp);
-                    fwrite(&nStreamBufIndex, 1, sizeof(int), fp);
-                    fwrite(&pPartialStreamDataInfo->nLength, 1, sizeof(int), fp);
-                    fwrite(&pPartialStreamDataInfo->nPts, 1, sizeof(int64_t), fp);
-                    if(pWriteAddr+pPartialStreamDataInfo->nLength <= pSbmBufferEndAddr)
-                    {
-                        fwrite(pWriteAddr, 1, pPartialStreamDataInfo->nLength, fp);
-                    }
-                    else
-                    {
-                        fwrite(pWriteAddr, 1, pSbmBufferEndAddr - pWriteAddr+1, fp);
-                        fwrite(pSbmBufferStartAddr, 1, \
-                            pPartialStreamDataInfo->nLength-\
-                            (pSbmBufferEndAddr - pWriteAddr + 1), fp);
-                    }
-                    fclose(fp);
-                }
-            }
-#endif// DEBUG_MAKE_SPECIAL_STREAM
+        DebugSaveBitStream(p, nStreamBufIndex, pPartialStreamDataInfo->nLength, pPartialStreamDataInfo->nPts);
 
         SbmAddStream(pSbm, pPartialStreamDataInfo);
 
@@ -1309,16 +1482,26 @@ int SubmitVideoStreamData(VideoDecoder*        pDecoder,
         pPartialStreamDataInfo->bIsFirstPart = 0;
         pPartialStreamDataInfo->bVideoInfoFlag = 0;
         pPartialStreamDataInfo->pVideoInfo     = NULL;
+        pPartialStreamDataInfo->bValid         = 0;
     }
 
     return 0;
+}
+
+void* VideoStreamBufferAddress(VideoDecoder* pDecoder, int nStreamBufIndex)
+{
+    VideoDecoderContext* p = (VideoDecoderContext*)pDecoder;
+    logi("VideoStreamBufferSize, nStreamBufIndex=%d", nStreamBufIndex);
+    if(p->pSbm[nStreamBufIndex] == NULL)
+        return NULL;
+    return SbmBufferAddress(p->pSbm[nStreamBufIndex]);
 }
 
 int VideoStreamBufferSize(VideoDecoder* pDecoder, int nStreamBufIndex)
 {
     VideoDecoderContext* p = (VideoDecoderContext*)pDecoder;
 
-    logi("VideoStreamBufferSize, nStreamBufIndex=%d", nStreamBufIndex);
+    dy_log("VideoStreamBufferSize, nStreamBufIndex=%d", nStreamBufIndex);
 
     if(p->pSbm[nStreamBufIndex] == NULL)
         return 0;
@@ -1330,7 +1513,7 @@ int VideoStreamDataSize(VideoDecoder* pDecoder, int nStreamBufIndex)
 {
     VideoDecoderContext* p = (VideoDecoderContext*)pDecoder;
 
-    logi("VideoStreamDataSize, nStreamBufIndex=%d", nStreamBufIndex);
+    dy_log("VideoStreamDataSize, nStreamBufIndex=%d", nStreamBufIndex);
 
     if(p->pSbm[nStreamBufIndex] == NULL)
         return 0;
@@ -1342,7 +1525,7 @@ int VideoStreamFrameNum(VideoDecoder* pDecoder, int nStreamBufIndex)
 {
     VideoDecoderContext* p = (VideoDecoderContext*)pDecoder;
 
-    logi("VideoStreamFrameNum, nStreamBufIndex=%d", nStreamBufIndex);
+    logv("VideoStreamFrameNum, nStreamBufIndex=%d", nStreamBufIndex);
 
     if(p->pSbm[nStreamBufIndex] == NULL)
         return 0;
@@ -1362,71 +1545,53 @@ void* VideoStreamDataInfoPointer(VideoDecoder* pDecoder, int nStreamBufIndex)
     return SbmBufferDataInfo(p->pSbm[nStreamBufIndex]);
 }
 
-static void savePicture(VideoDecoderContext* p, VideoPicture* pPicture)
+static void DebugSavePicture(VideoDecoderContext* p, VideoPicture* pPicture)
 {
-    p->nSavePicCount++;
-    if(p->nSavePicCount <= 10)
+    CdcSinkPicture mPic;
+
+    if(pPicture->pData0 == NULL)
     {
-
-        if(pPicture->pData0 == NULL)
+        logw("save picture failed: pPicture->pData0 is null");
+        return ;
+    }
+    if(p->pPicSink != NULL)
+    {
+        switch(pPicture->ePixelFormat)
         {
-            logw("save picture failed: pPicture->pData0 is null");
-            return ;
-        }
-
-        typedef struct PixelFormatMapping
-        {
-            unsigned char name[10];
-            int nIndex ;
-        } PixelFormatMapping;
-        int i=0;
-        char name[128];
-        FILE *fp;
-        int nMappSize;
-
-        PixelFormatMapping mPixelFormatMapping[] =
-        {{"non", 0},
-             {"yuv420", 1},
-             {"yuv422", 2},
-             {"yuv444", 3},
-             {"yv12", 4},
-             {"nv21", 5},
-             {"nv12", 6},
-             {"mb32", 7}
-        };
-
-        nMappSize = sizeof(mPixelFormatMapping)/sizeof(PixelFormatMapping);
-        for(; i < nMappSize; i++)
-        {
-            if(mPixelFormatMapping[i].nIndex == pPicture->ePixelFormat)
+            case PIXEL_FORMAT_YV12:
+            case PIXEL_FORMAT_YUV_PLANER_420:
+                if(pPicture->ePixelFormat == PIXEL_FORMAT_YUV_PLANER_420)
+                    mPic.nFormat = CDC_SINK_PIC_FORMAT_YU12;
+                else
+                    mPic.nFormat = CDC_SINK_PIC_FORMAT_YV12;
+                mPic.pData[0] = pPicture->pData0;
+                mPic.pData[1] = (char*)mPic.pData[0] + pPicture->nWidth * pPicture->nHeight;
+                mPic.pData[2] = (char*)mPic.pData[1] + pPicture->nWidth * pPicture->nHeight/2;
                 break;
+            case PIXEL_FORMAT_NV12:
+            case PIXEL_FORMAT_NV21:
+                if(pPicture->ePixelFormat == PIXEL_FORMAT_NV12)
+                    mPic.nFormat = CDC_SINK_PIC_FORMAT_NV12;
+                else
+                    mPic.nFormat = CDC_SINK_PIC_FORMAT_NV21;
+                mPic.pData[0] = pPicture->pData0;
+                mPic.pData[1] = (char*)mPic.pData[0] + pPicture->nWidth * pPicture->nHeight;
+                break;
+            default:
+                logw("not support now");
         }
-        if(i >= nMappSize)
-            i = 0;
-
-        sprintf(name, "/data/camera/pic_%s_%dx%d_%d.dat",mPixelFormatMapping[i].name,
-                pPicture->nWidth, pPicture->nHeight,p->nSavePicCount);
-        fp = fopen(name, "ab");
-        if(fp != NULL)
-        {
-            logd("saving picture, size: %d x %d, format: %d, count: %d",
-                    pPicture->nWidth, pPicture->nHeight, pPicture->ePixelFormat,
-                    p->nSavePicCount);
-
-            int nSaveLen;
-            if(pPicture->bEnableAfbcFlag)
-                 nSaveLen = pPicture->nAfbcSize;
-            else
-                 nSaveLen = pPicture->nWidth * pPicture->nHeight * 3/2;
-
-            CdcMemFlushCache(p->memops,pPicture->pData0, nSaveLen);
-            fwrite(pPicture->pData0, 1, nSaveLen, fp);
-            fclose(fp);
-        }
-        else
-        {
-            loge("saving picture failed: open file error, frame number = %d", p->nSavePicCount);
-        }
+        mPic.nWidth  = pPicture->nWidth;
+        mPic.nHeight = pPicture->nHeight;
+        mPic.nAlign  = 16;
+        mPic.nBpp    = pPicture->b10BitPicFlag;
+        mPic.nAfbc   = pPicture->bEnableAfbcFlag;
+        mPic.nAfbcSize = pPicture->nAfbcSize;
+        mPic.nTop    = pPicture->nTopOffset;
+        mPic.nBottom = pPicture->nBottomOffset;
+        mPic.nLeft   = pPicture->nLeftOffset;
+        mPic.nRight  = pPicture->nRightOffset;
+        CdcMemFlushCache(p->memops, pPicture->pData0, mPic.nWidth*mPic.nHeight*3/2);
+        CdcSinkWritePic(p->pPicSink, &mPic);
     }
 }
 
@@ -1434,11 +1599,17 @@ VideoPicture* RequestPicture(VideoDecoder* pDecoder, int nStreamIndex)
 {
     VideoDecoderContext* p;
     Fbm*                 pFbm;
-    VideoPicture*        pPicture;
-
-    logi("RequestPicture, nStreamIndex=%d", nStreamIndex);
+    VideoPicture*        pPicture = NULL;
 
     p = (VideoDecoderContext*)pDecoder;
+
+    dy_log("RequestPicture, nStreamIndex=%d", nStreamIndex);
+
+    if(p->pATM != NULL)
+    {
+        ATMRequstPicture(p->pATM, &pPicture);
+        return pPicture;
+    }
 
     pFbm = p->pFbm[nStreamIndex];
     if(pFbm == NULL)
@@ -1476,15 +1647,14 @@ VideoPicture* RequestPicture(VideoDecoder* pDecoder, int nStreamIndex)
 
         //* update video stream information.
         UpdateVideoStreamInfo(p, pPicture);
-        logv("picture w: %d,  h: %d, addr: %x, top: %d, \
+        dy_log("picture w: %d,  h: %d, addr: %p, top: %d, \
                 bottom: %d, left: %d, right: %d, stride: %d", \
-                pPicture->nWidth, pPicture->nHeight, (size_addr)pPicture,
+                pPicture->nWidth, pPicture->nHeight, pPicture,
                 pPicture->nTopOffset, pPicture->nBottomOffset,
                 pPicture->nLeftOffset, pPicture->nRightOffset, pPicture->nLineStride);
 
-#if DEBUG_SAVE_PICTURE
-    savePicture(p, pPicture);
-#endif
+        DebugSavePicture(p, pPicture);
+
     }
 
     return pPicture;
@@ -1497,12 +1667,17 @@ int ReturnPicture(VideoDecoder* pDecoder, VideoPicture* pPicture)
     int                  nStreamIndex;
     int                  ret;
 
-    logi("ReturnPicture, pPicture=%p", pPicture);
-
     p = (VideoDecoderContext*)pDecoder;
+
+    dy_log("ReturnPicture, pPicture=%p", pPicture);
 
     if(pPicture == NULL)
         return 0;
+    if(p->pATM != NULL)
+    {
+        ATMReturnPicture(p->pATM, pPicture);
+        return 0;
+    }
     nStreamIndex = pPicture->nStreamIndex;
     if(nStreamIndex < 0 || nStreamIndex > 2)
     {
@@ -1626,7 +1801,10 @@ int ValidPictureNum(VideoDecoder* pDecoder, int nStreamIndex)
             pFbm = p->pFbm[nStreamIndex] = VideoEngineGetFbm(p->pVideoEngine, nStreamIndex);
 
         logi("Fbm module of video stream %d not create yet, ValidPictureNum() fail.", nStreamIndex);
-        return 0;
+        if(pFbm == NULL)
+        {
+            return 0;
+        }
     }
 
     return FbmValidPictureNum(pFbm);
@@ -1661,6 +1839,30 @@ int ConfigExtraScaleInfo(VideoDecoder* pDecoder, int nWidthTh,
     {
         ret = pDecoderInterface->SetExtraScaleInfo(pDecoderInterface, \
                     nWidthTh, nHeightTh,nHorizonScaleRatio, nVerticalScaleRatio);
+    }
+    return ret;
+}
+
+int ConfigRotateInfo(VideoDecoder* pDecoder, int nDegree)
+{
+    VideoDecoderContext* p;
+    int ret;
+    DecoderInterface *pDecoderInterface;
+    p = (VideoDecoderContext*)pDecoder;
+
+    logd("*************config ConfigDegreeInfo\n");
+
+    if(p == NULL ||p->pVideoEngine == NULL ||
+            p->pVideoEngine->pDecoderInterface == NULL)
+    {
+        loge(" set decoder rotate info fail ");
+        return VDECODE_RESULT_UNSUPPORTED;
+    }
+    pDecoderInterface = p->pVideoEngine->pDecoderInterface;
+    ret = 0;
+    if(pDecoderInterface->SetRotateInfo != NULL)
+    {
+        ret = pDecoderInterface->SetRotateInfo(pDecoderInterface, nDegree);
     }
     return ret;
 }
@@ -1913,17 +2115,17 @@ static int DecideStreamBufferSize(VideoDecoderContext* p)
         nPixels = BUFFER_SIZE_1080P;
 
     if(nPixels < BUFFER_SIZE_480P)
-        nBufferSize = 2*1024*1024;
+        nBufferSize = CdcGetConfigParamterInt("VIDEO_SBM_SIZE_480P", 2)*1024*1024;
     else if (nPixels < BUFFER_SIZE_720P)
-        nBufferSize = 4*1024*1024;
+        nBufferSize = CdcGetConfigParamterInt("VIDEO_SBM_SIZE_720P", 4)*1024*1024;
     else if(nPixels < BUFFER_SIZE_1080P)
-        nBufferSize = 6*1024*1024;
+        nBufferSize = CdcGetConfigParamterInt("VIDEO_SBM_SIZE_1080P", 6)*1024*1024;
     else if(nPixels < BUFFER_SIZE_2K)
-        nBufferSize = 8*1024*1024;
+        nBufferSize = CdcGetConfigParamterInt("VIDEO_SBM_SIZE_2K", 8)*1024*1024;
     else if(nPixels < BUFFER_SIZE_4K)
-        nBufferSize = 16*1024*1024;
+        nBufferSize = CdcGetConfigParamterInt("VIDEO_SBM_SIZE_4K", 16)*1024*1024;
     else
-        nBufferSize = 32*1024*1024;
+        nBufferSize =CdcGetConfigParamterInt("VIDEO_SBM_SIZE_MAX", 32)*1024*1024;
 
     if(eCodecFormat == VIDEO_CODEC_FORMAT_MJPEG ||
        eCodecFormat == VIDEO_CODEC_FORMAT_MPEG1 ||
@@ -1940,7 +2142,18 @@ static int DecideStreamBufferSize(VideoDecoderContext* p)
     {
         nBufferSize = 32*1024*1024;
     }
-    logd("nBufferSize=%d", nBufferSize);
+
+    //* decrease the size as the parser is simple on ipc/cdr-chip,such as V3 V5
+#ifdef CONF_SIMPLE_PARSER_CASE
+    if(nPixels >= BUFFER_SIZE_4K)
+        nBufferSize = 12*1024*1024;
+#endif
+    if((p->vconfig.nVbvBufferSize>=1*1024*1024) && (p->vconfig.nVbvBufferSize<=32*1024*1024))
+    {
+        if(nBufferSize >=  p->vconfig.nVbvBufferSize)
+            nBufferSize = p->vconfig.nVbvBufferSize;
+    }
+    logd("nBufferSize=%d, p->vconfig.nVbvBufferSize=%d\n", nBufferSize, p->vconfig.nVbvBufferSize);
     return nBufferSize;
 }
 
@@ -2020,7 +2233,8 @@ static void UpdateVideoStreamInfo(VideoDecoderContext* p, VideoPicture* pPicture
 FbmBufInfo* GetVideoFbmBufInfo(VideoDecoder* pDecoder)
 {
      VideoDecoderContext* p;
-
+     FbmBufInfo* pBufInfo;
+     ATMParam param;
      p = (VideoDecoderContext*)pDecoder;
 
      if(p == NULL)
@@ -2034,7 +2248,30 @@ FbmBufInfo* GetVideoFbmBufInfo(VideoDecoder* pDecoder)
          {
              return NULL;
          }
-         return FbmGetVideoBufferInfo(&(p->pVideoEngine->fbmInfo));
+         pBufInfo = FbmGetVideoBufferInfo(&(p->pVideoEngine->fbmInfo));
+         if(p->pATM != NULL && pBufInfo != NULL)
+         {
+               param.bInterAllocFlag = 0;
+               param.nAlignSize = pBufInfo->nAlignValue;
+               if(param.nAlignSize < 32)
+               {
+                    logw("align value must more than 32, so change it");
+                    param.nAlignSize = 32;
+                    pBufInfo->nAlignValue = 32;
+               }
+               param.nMaxFrameNum = 6;
+               param.nPixelFormat = pBufInfo->ePixelFormat;
+               param.nPicWidth = p->vconfig.nSDWidth;
+               param.nPicHeight = p->vconfig.nSDHeight;
+               param.pFbm = VideoEngineGetFbm(p->pVideoEngine, nStreamIndex);
+               pBufInfo->nBufWidth = (param.nPicWidth+param.nAlignSize-1) &~ (param.nAlignSize-1);
+               pBufInfo->nBufHeight = (param.nPicHeight+param.nAlignSize-1) &~ (param.nAlignSize-1);
+               pBufInfo->nBufNum = 6;
+               ATMSetParam(p->pATM, &param);
+               ATMScaleDownPrepare(p->pATM);
+               ATMCreateFrameQueue(p->pATM, param.nMaxFrameNum);
+         }
+         return pBufInfo;
      }
      return NULL;
 }
@@ -2054,14 +2291,9 @@ VideoPicture* SetVideoFbmBufAddress(VideoDecoder* pDecoder,
     {
 
         struct user_iommu_param sUserIommuBuf;
-        #if 0
-        int ret;
-        logd("ycy p->nIonFd:%d, pPrivate:%p\n", p->nIonFd, pVideoPicture->pPrivate);
-        ret = pVideoPicture->nBufFd = CdcIonGetFd(p->nIonFd, (uintptr_t)pVideoPicture->pPrivate);
-        if(ret < 0)
-            return NULL;
-        #endif
 
+        logv("phyYBufAddr:%x", (unsigned int)pVideoPicture->phyYBufAddr);
+//#ifdef __ANDROID__
         sUserIommuBuf.fd = pVideoPicture->nBufFd;
         if(p->pVideoEngine->bIsSoftwareDecoder == 0)
         {
@@ -2071,10 +2303,22 @@ VideoPicture* SetVideoFbmBufAddress(VideoDecoder* pDecoder,
         pVideoPicture->phyYBufAddr -= CdcVeGetPhyOffset(p->vconfig.veOpsS, p->vconfig.pVeOpsSelf);
         pVideoPicture->phyCBufAddr = pVideoPicture->phyYBufAddr +
                                             (pVideoPicture->nHeight * pVideoPicture->nLineStride);
+        if(pVideoPicture->nHeight * pVideoPicture->nLineStride % 1024 != 0)
+        {
+            loge("phyCBufAddr is not aligned to 1024");
+        }
+//#endif
     }
     if(p->pVideoEngine != NULL)
     {
-        return FbmSetFbmBufAddress(&(p->pVideoEngine->fbmInfo), pVideoPicture, bForbidUseFlag);
+        if(p->pATM != NULL) {
+            ATMSetFrameAddr(p->pATM, pVideoPicture);
+            return NULL;
+        }
+        else
+        {
+            return FbmSetFbmBufAddress(&(p->pVideoEngine->fbmInfo), pVideoPicture, bForbidUseFlag);
+        }
     }
     return NULL;
 }
@@ -2125,7 +2369,7 @@ VideoPicture* RequestReleasePicture(VideoDecoder* pDecoder)
     return NULL;
 }
 
-VideoPicture*  ReturnRelasePicture(VideoDecoder* pDecoder, \
+VideoPicture*  ReturnReleasePicture(VideoDecoder* pDecoder, \
         VideoPicture* pVpicture, int bForbidUseFlag)
 {
     VideoDecoderContext* p;
@@ -2214,6 +2458,17 @@ void VideoDecoderFreeIonBuf(VideoDecoder* pDecoder, void *pIonBuf)
     return;
 }
 
+int VideoDecoderSetFreq(VideoDecoder* pDecoder, int nVeFreq)
+{
+    VideoDecoderContext* p = (VideoDecoderContext*)pDecoder;
+    int ret;
+    ret = CdcVeSetSpeed(p->vconfig.veOpsS, p->vconfig.pVeOpsSelf, nVeFreq);
+    if(ret < 0)
+        loge("VideoDecoderSetFreq %d error, ret is %d\n", nVeFreq, ret);
+
+    return ret;
+}
+
 int CheckSbmDataFirstLastFlag(VideoDecoder*        pDecoder,
                           VideoStreamDataInfo* pDataInfo,
                           int                  nStreamBufIndex)
@@ -2230,7 +2485,7 @@ int CheckSbmDataFirstLastFlag(VideoDecoder*        pDecoder,
     char* pData = NULL;
     u16 startCode = 0;
     int remainDataLen = 0;
-    int length = 0;
+    //int length = 0;
     int i = 0;
     u16 nextStartCode = 0;
 
@@ -2292,7 +2547,7 @@ int CheckSbmDataFirstLastFlag(VideoDecoder*        pDecoder,
         }
         else
         {
-            length = (checkLen+remainDataLen- pDataInfo->nLength);
+            int length = (checkLen+remainDataLen- pDataInfo->nLength);
             memcpy(dataBuf,pSbmBufferEndAddr-length+1,length);
             memcpy(dataBuf+length, pDataInfo->pData, pDataInfo->nLength-remainDataLen);
             pData = dataBuf;
@@ -2320,13 +2575,13 @@ int CheckSbmDataFirstLastFlag(VideoDecoder*        pDecoder,
                     break;
                 }
             }
-            break;
         }
     }
     return 0;
 
 }
 
+#if 0
 //*just for remove warning of cppcheck
 static void vdecoderUseFunction()
 {
@@ -2355,7 +2610,7 @@ static void vdecoderUseFunction()
     CEDARC_UNUSE(RotatePictureHw);
     CEDARC_UNUSE(AllocatePictureBuffer);
     CEDARC_UNUSE(FreePictureBuffer);
-    CEDARC_UNUSE(ReturnRelasePicture);
+    CEDARC_UNUSE(ReturnReleasePicture);
     CEDARC_UNUSE(RequestReleasePicture);
     CEDARC_UNUSE(SetVideoFbmBufRelease);
     CEDARC_UNUSE(SetVideoFbmBufAddress);
@@ -2368,3 +2623,4 @@ static void vdecoderUseFunction()
     CEDARC_UNUSE(VideoDecoderFreeIonBuf);
     CEDARC_UNUSE(CheckSbmDataFirstLastFlag);
 }
+#endif

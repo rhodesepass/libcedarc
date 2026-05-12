@@ -18,12 +18,12 @@
 
 *//*========================================================================*/
 #include <stdlib.h>
-#include <stdio.h>
+#include <stdio.h>
 #include <dlfcn.h>
 #include <string.h>
 #include <pthread.h>
 
-#include "log.h"
+#include "cdc_log.h"
 #include "aw_omx_core.h"
 #include "aw_omx_component.h"
 
@@ -135,7 +135,7 @@ static int setComponentHandle(char *cmp_name, void *handle)
                 if(NULL == core[i].inst[j])
                 {
                     rc = j;
-                    OMX_LOGV("free handle slot exists %d\n", rc);
+                    logv("free handle slot exists %d\n", rc);
 
                     core[i].inst[j] = handle;
                     pthread_mutex_unlock(&g_mutex_core_info);
@@ -178,7 +178,7 @@ static int checkLibUnload(int index)
         if(core[index].inst[i])
         {
             rc = 0;
-            OMX_LOGV("Library Used\n");
+            logv("Library Used \n");
             break;
         }
     }
@@ -189,7 +189,7 @@ static int checkLibUnload(int index)
         int err = dlclose(core[index].so_lib_handle);
         if(err)
         {
-            OMX_LOGV("Error %d in dlclose of lib %s\n", err,core[index].name);
+            logv("Error %d in dlclose of lib %s\n", err,core[index].name);
         }
 
         core[index].so_lib_handle = NULL;
@@ -304,7 +304,7 @@ RETURN VALUE
 OMX_API OMX_ERRORTYPE OMX_APIENTRY OMX_Init()
 {
     CEDARC_UNUSE(OMX_Init);
-    OMX_LOGV("OMXCORE API - OMX_Init\n");
+    logv("OMXCORE API - OMX_Init \n");
 
     /* Nothing to do here ; shared objects shall be loaded at the get handle method */
     return OMX_ErrorNone;
@@ -339,7 +339,7 @@ OMX_API OMX_ERRORTYPE OMX_APIENTRY OMX_Deinit()
         {
             if(core[i].inst[j])
             {
-                OMX_LOGV("OMX DeInit: Freeing handle for %s\n", core[i].name);
+                logv("OMX DeInit: Freeing handle for %s\n", core[i].name);
 
                 /* Release the component and unload dynmaic library */
                 eRet = OMX_FreeHandle(core[i].inst[j]);
@@ -382,7 +382,7 @@ OMX_API OMX_ERRORTYPE OMX_APIENTRY OMX_GetHandle(OMX_OUT OMX_HANDLETYPE* handle,
 
         if(comp_index >= 0)
         {
-            OMX_LOGV("getting fn pointer\n");
+            logv("getting fn pointer\n");
 
             fn_create_ptr = loadComponentLib(comp_index);
             if(fn_create_ptr)
@@ -422,20 +422,20 @@ OMX_API OMX_ERRORTYPE OMX_APIENTRY OMX_GetHandle(OMX_OUT OMX_HANDLETYPE* handle,
             else
             {
                 eRet = OMX_ErrorNotImplemented;
-                OMX_LOGV("library couldnt return create instance fn\n");
+                logv("library couldnt return create instance fn\n");
             }
         }
         else
         {
             eRet = OMX_ErrorNotImplemented;
-            OMX_LOGV("ERROR: Already another instance active  ;rejecting\n");
+            logv("ERROR: Already another instance active  ;rejecting \n");
         }
 
     }
     else
     {
         eRet =  OMX_ErrorBadParameter;
-        OMX_LOGV("\n OMX_GetHandle: NULL handle\n");
+        logv("\n OMX_GetHandle: NULL handle \n");
     }
 
     return eRet;
@@ -503,7 +503,7 @@ OMX_API OMX_ERRORTYPE OMX_APIENTRY OMX_SetupTunnel(OMX_IN OMX_HANDLETYPE outputC
 {
     CEDARC_UNUSE(OMX_SetupTunnel);
     /* Not supported right now */
-    OMX_LOGV("OMXCORE API: OMX_SetupTunnel Not implemented\n");
+    logv("OMXCORE API: OMX_SetupTunnel Not implemented \n");
 
     CEDARC_UNUSE(outputComponent);
     CEDARC_UNUSE(inputComponent);
@@ -529,7 +529,7 @@ OMX_API OMX_ERRORTYPE OMX_GetContentPipe(OMX_OUT OMX_HANDLETYPE* pipe, OMX_IN OM
 {
     CEDARC_UNUSE(OMX_GetContentPipe);
     /* Not supported right now */
-    OMX_LOGV("OMXCORE API: OMX_GetContentPipe Not implemented \n");
+    logv("OMXCORE API: OMX_GetContentPipe Not implemented \n");
 
     CEDARC_UNUSE(pipe);
     CEDARC_UNUSE(uri);
@@ -556,7 +556,7 @@ OMX_API OMX_ERRORTYPE OMX_APIENTRY OMX_ComponentNameEnum(OMX_OUT OMX_STRING comp
     CEDARC_UNUSE(OMX_ComponentNameEnum);
 
     OMX_ERRORTYPE eRet = OMX_ErrorNone;
-    OMX_LOGV("OMXCORE API - OMX_ComponentNameEnum %x %d %d\n",
+    logv("OMXCORE API - OMX_ComponentNameEnum %x %d %d\n",
          (unsigned) componentName, (unsigned)nameLen, (unsigned)index);
     if(index < NUM_OF_CORE)
     {
@@ -650,7 +650,7 @@ OMX_API OMX_ERRORTYPE OMX_GetComponentsOfRole(OMX_IN OMX_STRING role,
         eRet = OMX_ErrorBadParameter;
     }
 
-    printf(" Leaving OMX_GetComponentsOfRole\n");
+    printf(" Leaving OMX_GetComponentsOfRole \n");
     return eRet;
 }
 
@@ -674,7 +674,7 @@ OMX_API OMX_ERRORTYPE OMX_GetRolesOfComponent(OMX_IN OMX_STRING compName,
     /* Not supported right now */
     OMX_ERRORTYPE eRet = OMX_ErrorNone;
     unsigned i,j;
-    OMX_LOGV("GetRolesOfComponent %s\n",compName);
+    logv("GetRolesOfComponent %s\n",compName);
 
     if (roles == NULL)
     {
@@ -737,7 +737,7 @@ OMX_API OMX_ERRORTYPE OMX_GetRolesOfComponent(OMX_IN OMX_STRING compName,
     }
     else
     {
-        OMX_LOGV("ERROR: Both Roles and numRoles Invalid\n");
+        logv("ERROR: Both Roles and numRoles Invalid\n");
         eRet = OMX_ErrorBadParameter;
     }
 

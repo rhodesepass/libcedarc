@@ -26,7 +26,7 @@
 #include <pthread.h>
 #include "memoryAdapter.h"
 
-#include "log.h"
+#include "cdc_log.h"
 #include "ionMemory/ionAllocEntry.h"
 #include "secureMemory/secureAllocEntry.h"
 
@@ -74,3 +74,4 @@ struct ScMemOpsS* SecureMemAdapterGetOpsS()
     return NULL;
 #endif
 }
+

@@ -22,3 +22,4 @@ NEW_DISPLAY = yes
 
 ## 6. ve ipc
 LOCAL_CFLAGS += -DCONFIG_VE_IPC_ENABLE
+

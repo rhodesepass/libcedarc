@@ -119,13 +119,23 @@ am__uninstall_files_from_dir = { \
 am__installdirs = "$(DESTDIR)$(libdir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
 libcdc_base_la_LIBADD =
-am_libcdc_base_la_OBJECTS = libcdc_base_la-CdcSysinfo.lo \
-	libcdc_base_la-CdcMessageQueue.lo libcdc_base_la-CdcIonUtil.lo
+am__dirstamp = $(am__leading_dot)dirstamp
+am_libcdc_base_la_OBJECTS = libcdc_base_la-CdcLog.lo \
+	libcdc_base_la-CdcSysinfo.lo libcdc_base_la-CdcMessageQueue.lo \
+	libcdc_base_la-CdcIonUtil.lo libcdc_base_la-CdcMalloc.lo \
+	cdcIniparser/libcdc_base_la-cdcDictionary.lo \
+	cdcIniparser/libcdc_base_la-cdcIniparserapi.lo \
+	cdcIniparser/libcdc_base_la-cdcIniparser.lo \
+	libcdc_base_la-CdcSinkInterface.lo \
+	filesink/libcdc_base_la-CdcBSSink.lo \
+	filesink/libcdc_base_la-CdcPicSink.lo \
+	filesink/libcdc_base_la-SinkMd5.lo \
+	libcdc_base_la-CdcTimeUtil.lo
 libcdc_base_la_OBJECTS = $(am_libcdc_base_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
-am__v_lt_1 =
+am__v_lt_1 = 
 libcdc_base_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
 	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
 	$(libcdc_base_la_CFLAGS) $(CFLAGS) $(libcdc_base_la_LDFLAGS) \
@@ -137,11 +147,11 @@ am__v_P_1 = :
 AM_V_GEN = $(am__v_GEN_@AM_V@)
 am__v_GEN_ = $(am__v_GEN_@AM_DEFAULT_V@)
 am__v_GEN_0 = @echo "  GEN     " $@;
-am__v_GEN_1 =
+am__v_GEN_1 = 
 AM_V_at = $(am__v_at_@AM_V@)
 am__v_at_ = $(am__v_at_@AM_DEFAULT_V@)
 am__v_at_0 = @
-am__v_at_1 =
+am__v_at_1 = 
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__depfiles_maybe = depfiles
@@ -155,7 +165,7 @@ LTCOMPILE = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 AM_V_CC = $(am__v_CC_@AM_V@)
 am__v_CC_ = $(am__v_CC_@AM_DEFAULT_V@)
 am__v_CC_0 = @echo "  CC      " $@;
-am__v_CC_1 =
+am__v_CC_1 = 
 CCLD = $(CC)
 LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
@@ -163,7 +173,7 @@ LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
-am__v_CCLD_1 =
+am__v_CCLD_1 = 
 SOURCES = $(libcdc_base_la_SOURCES)
 DIST_SOURCES = $(libcdc_base_la_SOURCES)
 am__can_run_installinfo = \
@@ -313,34 +323,48 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-CFLAGS_CDCG = -g -Wall -Werror -D_GNU_SOURCE \
-			  -Wno-unused-variable \
-			  -Wno-unused-but-set-variable \
-			  -Wno-unused-result \
-			  -Wno-unused-function \
-			  -Wno-unused-value \
-			  -Wno-pointer-to-int-cast \
-			  -Wno-int-to-pointer-cast \
-			  -Wno-unused-label \
-			  -Wno-strict-aliasing \
-                          -lm
+CFLAGS_CDCG = -g -O0 -Wall -Werror -D_GNU_SOURCE \
+              -Wno-unused-variable \
+              -Wno-unused-but-set-variable \
+              -Wno-unused-result \
+              -Wno-unused-function \
+              -Wno-unused-value \
+              -Wno-pointer-to-int-cast \
+              -Wno-int-to-pointer-cast \
+              -Wno-unused-label \
+              -Wno-strict-aliasing \
+              -Wno-format \
+              -lm
 
-CPPFLAGS_CDCG = -g -Wall -Werror -D_GNU_SOURCE \
-				-Wno-unused-variable \
-				-Wno-unused-but-set-variable \
-			    -Wno-unused-value \
-			    -Wno-unused-result \
-                            -lm
+CPPFLAGS_CDCG = -g -O0 -Wall -Werror -D_GNU_SOURCE \
+                -Wno-unused-variable \
+                -Wno-unused-but-set-variable \
+                -Wno-unused-value \
+                -Wno-unused-result \
+                -Wno-formati \
+                -lm
 
 LDFLAGS_CDCG = -Wl,--no-undefined -avoid-version
 lib_LTLIBRARIES = libcdc_base.la
-libcdc_base_la_SOURCES = CdcSysinfo.c \
-			CdcMessageQueue.c \
-			CdcIonUtil.c
+libcdc_base_la_SOURCES = CdcLog.c \
+                         CdcSysinfo.c \
+                         CdcMessageQueue.c \
+                         CdcIonUtil.c \
+                         CdcMalloc.c \
+                         cdcIniparser/cdcDictionary.c   \
+                         cdcIniparser/cdcIniparserapi.c \
+                         cdcIniparser/cdcIniparser.c \
+                         CdcSinkInterface.c \
+                         filesink/CdcBSSink.c \
+                         filesink/CdcPicSink.c \
+                         filesink/SinkMd5.c \
+                         CdcTimeUtil.c
 
-libcdc_base_la_CFLAGS = $(CFLAGS_CDCG) $(LOCAL_INCLUDE)
+libcdc_base_la_CFLAGS = $(CFLAGS_CDCG) $(LOCAL_INCLUDE) \
+	-DCONF_USE_IOMMU
 LOCAL_INCLUDE = -I./include \
-				-I$(top_srcdir)/include
+                -I./filesink/include \
+                -I$(top_srcdir)/include
 
 libcdc_base_la_LDFLAGS = $(LDFLAGS_CDCG) $(LOCAL_LIB)
 LOCAL_LIB = -lpthread -lrt
@@ -414,19 +438,60 @@ clean-libLTLIBRARIES:
 	  echo rm -f $${locs}; \
 	  rm -f $${locs}; \
 	}
+cdcIniparser/$(am__dirstamp):
+	@$(MKDIR_P) cdcIniparser
+	@: > cdcIniparser/$(am__dirstamp)
+cdcIniparser/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) cdcIniparser/$(DEPDIR)
+	@: > cdcIniparser/$(DEPDIR)/$(am__dirstamp)
+cdcIniparser/libcdc_base_la-cdcDictionary.lo:  \
+	cdcIniparser/$(am__dirstamp) \
+	cdcIniparser/$(DEPDIR)/$(am__dirstamp)
+cdcIniparser/libcdc_base_la-cdcIniparserapi.lo:  \
+	cdcIniparser/$(am__dirstamp) \
+	cdcIniparser/$(DEPDIR)/$(am__dirstamp)
+cdcIniparser/libcdc_base_la-cdcIniparser.lo:  \
+	cdcIniparser/$(am__dirstamp) \
+	cdcIniparser/$(DEPDIR)/$(am__dirstamp)
+filesink/$(am__dirstamp):
+	@$(MKDIR_P) filesink
+	@: > filesink/$(am__dirstamp)
+filesink/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) filesink/$(DEPDIR)
+	@: > filesink/$(DEPDIR)/$(am__dirstamp)
+filesink/libcdc_base_la-CdcBSSink.lo: filesink/$(am__dirstamp) \
+	filesink/$(DEPDIR)/$(am__dirstamp)
+filesink/libcdc_base_la-CdcPicSink.lo: filesink/$(am__dirstamp) \
+	filesink/$(DEPDIR)/$(am__dirstamp)
+filesink/libcdc_base_la-SinkMd5.lo: filesink/$(am__dirstamp) \
+	filesink/$(DEPDIR)/$(am__dirstamp)
 
-libcdc_base.la: $(libcdc_base_la_OBJECTS) $(libcdc_base_la_DEPENDENCIES) $(EXTRA_libcdc_base_la_DEPENDENCIES)
+libcdc_base.la: $(libcdc_base_la_OBJECTS) $(libcdc_base_la_DEPENDENCIES) $(EXTRA_libcdc_base_la_DEPENDENCIES) 
 	$(AM_V_CCLD)$(libcdc_base_la_LINK) -rpath $(libdir) $(libcdc_base_la_OBJECTS) $(libcdc_base_la_LIBADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
+	-rm -f cdcIniparser/*.$(OBJEXT)
+	-rm -f cdcIniparser/*.lo
+	-rm -f filesink/*.$(OBJEXT)
+	-rm -f filesink/*.lo
 
 distclean-compile:
 	-rm -f *.tab.c
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcIonUtil.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcLog.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcMalloc.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcMessageQueue.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcSinkInterface.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcSysinfo.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libcdc_base_la-CdcTimeUtil.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcDictionary.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparser.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparserapi.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@filesink/$(DEPDIR)/libcdc_base_la-CdcBSSink.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@filesink/$(DEPDIR)/libcdc_base_la-CdcPicSink.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@filesink/$(DEPDIR)/libcdc_base_la-SinkMd5.Plo@am__quote@
 
 .c.o:
 @am__fastdepCC_TRUE@	$(AM_V_CC)depbase=`echo $@ | sed 's|[^/]*$$|$(DEPDIR)/&|;s|\.o$$||'`;\
@@ -452,6 +517,13 @@ distclean-compile:
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LTCOMPILE) -c -o $@ $<
 
+libcdc_base_la-CdcLog.lo: CdcLog.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT libcdc_base_la-CdcLog.lo -MD -MP -MF $(DEPDIR)/libcdc_base_la-CdcLog.Tpo -c -o libcdc_base_la-CdcLog.lo `test -f 'CdcLog.c' || echo '$(srcdir)/'`CdcLog.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_base_la-CdcLog.Tpo $(DEPDIR)/libcdc_base_la-CdcLog.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='CdcLog.c' object='libcdc_base_la-CdcLog.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o libcdc_base_la-CdcLog.lo `test -f 'CdcLog.c' || echo '$(srcdir)/'`CdcLog.c
+
 libcdc_base_la-CdcSysinfo.lo: CdcSysinfo.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT libcdc_base_la-CdcSysinfo.lo -MD -MP -MF $(DEPDIR)/libcdc_base_la-CdcSysinfo.Tpo -c -o libcdc_base_la-CdcSysinfo.lo `test -f 'CdcSysinfo.c' || echo '$(srcdir)/'`CdcSysinfo.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_base_la-CdcSysinfo.Tpo $(DEPDIR)/libcdc_base_la-CdcSysinfo.Plo
@@ -473,11 +545,76 @@ libcdc_base_la-CdcIonUtil.lo: CdcIonUtil.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o libcdc_base_la-CdcIonUtil.lo `test -f 'CdcIonUtil.c' || echo '$(srcdir)/'`CdcIonUtil.c
 
+libcdc_base_la-CdcMalloc.lo: CdcMalloc.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT libcdc_base_la-CdcMalloc.lo -MD -MP -MF $(DEPDIR)/libcdc_base_la-CdcMalloc.Tpo -c -o libcdc_base_la-CdcMalloc.lo `test -f 'CdcMalloc.c' || echo '$(srcdir)/'`CdcMalloc.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_base_la-CdcMalloc.Tpo $(DEPDIR)/libcdc_base_la-CdcMalloc.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='CdcMalloc.c' object='libcdc_base_la-CdcMalloc.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o libcdc_base_la-CdcMalloc.lo `test -f 'CdcMalloc.c' || echo '$(srcdir)/'`CdcMalloc.c
+
+cdcIniparser/libcdc_base_la-cdcDictionary.lo: cdcIniparser/cdcDictionary.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT cdcIniparser/libcdc_base_la-cdcDictionary.lo -MD -MP -MF cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcDictionary.Tpo -c -o cdcIniparser/libcdc_base_la-cdcDictionary.lo `test -f 'cdcIniparser/cdcDictionary.c' || echo '$(srcdir)/'`cdcIniparser/cdcDictionary.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcDictionary.Tpo cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcDictionary.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='cdcIniparser/cdcDictionary.c' object='cdcIniparser/libcdc_base_la-cdcDictionary.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o cdcIniparser/libcdc_base_la-cdcDictionary.lo `test -f 'cdcIniparser/cdcDictionary.c' || echo '$(srcdir)/'`cdcIniparser/cdcDictionary.c
+
+cdcIniparser/libcdc_base_la-cdcIniparserapi.lo: cdcIniparser/cdcIniparserapi.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT cdcIniparser/libcdc_base_la-cdcIniparserapi.lo -MD -MP -MF cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparserapi.Tpo -c -o cdcIniparser/libcdc_base_la-cdcIniparserapi.lo `test -f 'cdcIniparser/cdcIniparserapi.c' || echo '$(srcdir)/'`cdcIniparser/cdcIniparserapi.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparserapi.Tpo cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparserapi.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='cdcIniparser/cdcIniparserapi.c' object='cdcIniparser/libcdc_base_la-cdcIniparserapi.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o cdcIniparser/libcdc_base_la-cdcIniparserapi.lo `test -f 'cdcIniparser/cdcIniparserapi.c' || echo '$(srcdir)/'`cdcIniparser/cdcIniparserapi.c
+
+cdcIniparser/libcdc_base_la-cdcIniparser.lo: cdcIniparser/cdcIniparser.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT cdcIniparser/libcdc_base_la-cdcIniparser.lo -MD -MP -MF cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparser.Tpo -c -o cdcIniparser/libcdc_base_la-cdcIniparser.lo `test -f 'cdcIniparser/cdcIniparser.c' || echo '$(srcdir)/'`cdcIniparser/cdcIniparser.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparser.Tpo cdcIniparser/$(DEPDIR)/libcdc_base_la-cdcIniparser.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='cdcIniparser/cdcIniparser.c' object='cdcIniparser/libcdc_base_la-cdcIniparser.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o cdcIniparser/libcdc_base_la-cdcIniparser.lo `test -f 'cdcIniparser/cdcIniparser.c' || echo '$(srcdir)/'`cdcIniparser/cdcIniparser.c
+
+libcdc_base_la-CdcSinkInterface.lo: CdcSinkInterface.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT libcdc_base_la-CdcSinkInterface.lo -MD -MP -MF $(DEPDIR)/libcdc_base_la-CdcSinkInterface.Tpo -c -o libcdc_base_la-CdcSinkInterface.lo `test -f 'CdcSinkInterface.c' || echo '$(srcdir)/'`CdcSinkInterface.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_base_la-CdcSinkInterface.Tpo $(DEPDIR)/libcdc_base_la-CdcSinkInterface.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='CdcSinkInterface.c' object='libcdc_base_la-CdcSinkInterface.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o libcdc_base_la-CdcSinkInterface.lo `test -f 'CdcSinkInterface.c' || echo '$(srcdir)/'`CdcSinkInterface.c
+
+filesink/libcdc_base_la-CdcBSSink.lo: filesink/CdcBSSink.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT filesink/libcdc_base_la-CdcBSSink.lo -MD -MP -MF filesink/$(DEPDIR)/libcdc_base_la-CdcBSSink.Tpo -c -o filesink/libcdc_base_la-CdcBSSink.lo `test -f 'filesink/CdcBSSink.c' || echo '$(srcdir)/'`filesink/CdcBSSink.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) filesink/$(DEPDIR)/libcdc_base_la-CdcBSSink.Tpo filesink/$(DEPDIR)/libcdc_base_la-CdcBSSink.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='filesink/CdcBSSink.c' object='filesink/libcdc_base_la-CdcBSSink.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o filesink/libcdc_base_la-CdcBSSink.lo `test -f 'filesink/CdcBSSink.c' || echo '$(srcdir)/'`filesink/CdcBSSink.c
+
+filesink/libcdc_base_la-CdcPicSink.lo: filesink/CdcPicSink.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT filesink/libcdc_base_la-CdcPicSink.lo -MD -MP -MF filesink/$(DEPDIR)/libcdc_base_la-CdcPicSink.Tpo -c -o filesink/libcdc_base_la-CdcPicSink.lo `test -f 'filesink/CdcPicSink.c' || echo '$(srcdir)/'`filesink/CdcPicSink.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) filesink/$(DEPDIR)/libcdc_base_la-CdcPicSink.Tpo filesink/$(DEPDIR)/libcdc_base_la-CdcPicSink.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='filesink/CdcPicSink.c' object='filesink/libcdc_base_la-CdcPicSink.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o filesink/libcdc_base_la-CdcPicSink.lo `test -f 'filesink/CdcPicSink.c' || echo '$(srcdir)/'`filesink/CdcPicSink.c
+
+filesink/libcdc_base_la-SinkMd5.lo: filesink/SinkMd5.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT filesink/libcdc_base_la-SinkMd5.lo -MD -MP -MF filesink/$(DEPDIR)/libcdc_base_la-SinkMd5.Tpo -c -o filesink/libcdc_base_la-SinkMd5.lo `test -f 'filesink/SinkMd5.c' || echo '$(srcdir)/'`filesink/SinkMd5.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) filesink/$(DEPDIR)/libcdc_base_la-SinkMd5.Tpo filesink/$(DEPDIR)/libcdc_base_la-SinkMd5.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='filesink/SinkMd5.c' object='filesink/libcdc_base_la-SinkMd5.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o filesink/libcdc_base_la-SinkMd5.lo `test -f 'filesink/SinkMd5.c' || echo '$(srcdir)/'`filesink/SinkMd5.c
+
+libcdc_base_la-CdcTimeUtil.lo: CdcTimeUtil.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -MT libcdc_base_la-CdcTimeUtil.lo -MD -MP -MF $(DEPDIR)/libcdc_base_la-CdcTimeUtil.Tpo -c -o libcdc_base_la-CdcTimeUtil.lo `test -f 'CdcTimeUtil.c' || echo '$(srcdir)/'`CdcTimeUtil.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libcdc_base_la-CdcTimeUtil.Tpo $(DEPDIR)/libcdc_base_la-CdcTimeUtil.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='CdcTimeUtil.c' object='libcdc_base_la-CdcTimeUtil.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libcdc_base_la_CFLAGS) $(CFLAGS) -c -o libcdc_base_la-CdcTimeUtil.lo `test -f 'CdcTimeUtil.c' || echo '$(srcdir)/'`CdcTimeUtil.c
+
 mostlyclean-libtool:
 	-rm -f *.lo
 
 clean-libtool:
 	-rm -rf .libs _libs
+	-rm -rf cdcIniparser/.libs cdcIniparser/_libs
+	-rm -rf filesink/.libs filesink/_libs
 
 ID: $(am__tagged_files)
 	$(am__define_uniq_tagged_files); mkid -fID $$unique
@@ -594,6 +731,10 @@ clean-generic:
 distclean-generic:
 	-test -z "$(CONFIG_CLEAN_FILES)" || rm -f $(CONFIG_CLEAN_FILES)
 	-test . = "$(srcdir)" || test -z "$(CONFIG_CLEAN_VPATH_FILES)" || rm -f $(CONFIG_CLEAN_VPATH_FILES)
+	-rm -f cdcIniparser/$(DEPDIR)/$(am__dirstamp)
+	-rm -f cdcIniparser/$(am__dirstamp)
+	-rm -f filesink/$(DEPDIR)/$(am__dirstamp)
+	-rm -f filesink/$(am__dirstamp)
 
 maintainer-clean-generic:
 	@echo "This command is intended for maintainers to use"
@@ -604,7 +745,7 @@ clean-am: clean-generic clean-libLTLIBRARIES clean-libtool \
 	mostlyclean-am
 
 distclean: distclean-am
-	-rm -rf ./$(DEPDIR)
+	-rm -rf ./$(DEPDIR) cdcIniparser/$(DEPDIR) filesink/$(DEPDIR)
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -650,7 +791,7 @@ install-ps-am:
 installcheck-am:
 
 maintainer-clean: maintainer-clean-am
-	-rm -rf ./$(DEPDIR)
+	-rm -rf ./$(DEPDIR) cdcIniparser/$(DEPDIR) filesink/$(DEPDIR)
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 

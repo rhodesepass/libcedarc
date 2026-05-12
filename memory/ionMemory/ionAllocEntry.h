@@ -17,3 +17,4 @@
 
 struct ScMemOpsS* __GetIonMemOpsS();
 #endif
+

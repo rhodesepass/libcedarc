@@ -3,7 +3,7 @@
 
 #include "OMX_Core.h"
 #include "OMX_Component.h"
-#include "log.h"
+#include "cdc_log.h"
 
 #ifdef __cplusplus
 extern "C" {

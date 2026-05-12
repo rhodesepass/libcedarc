@@ -20,6 +20,13 @@
 #include <pthread.h>
 #include "veInterface.h"
 
+#define MB_WTH 8
+#define CODE_MODE_Y_BITS 3
+#define CODE_MODE_C_BITS 2
+#define BLK_MODE_BITS    2
+#define C_DTS_BITS       4
+#define ALIGN 128
+
 enum BUFFER_TYPE
 {
     BUF_TYPE_REFERENCE_DISP = 0,
@@ -67,6 +74,7 @@ typedef struct FRAMEBUFFERMANAGER
     struct ScMemOpsS *memops;
     VeOpsS*           sVeops;
     void*             pVeOpsSelf;
+    int               bShowLogFlag;
 }Fbm;
 
 typedef struct FBMCREATEINFO
@@ -138,4 +146,8 @@ unsigned int FbmGetBufferOffset(Fbm* pFbm, int isYBufFlag);
 
 int FbmGetDisplayBufferNum(Fbm* pFbm);
 void FbmDebugPrintStatus(Fbm* pFbm);
+
+int FbmUpdateProcInfo(Fbm* pFbm);
+
 #endif
+

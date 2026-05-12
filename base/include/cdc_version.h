@@ -19,12 +19,12 @@
 extern "C" {
 #endif
 
-#define REPO_TAG "CedarC-v1.1.9"
+#define REPO_TAG "CedarC-v1.3.0"
 #define REPO_PATCH ""
 #define REPO_BRANCH "master"
-#define REPO_COMMIT "1951abe1456450ea48bfd446e801861a1354e93c"
-#define REPO_DATE "Wed May 30 18:59:36 2018 +0800"
-#define RELEASE_AUTHOR "jenkins8080"
+#define REPO_COMMIT "df00b3625ddf928a5d99bdb9b8e1be80e41cfc27"
+#define REPO_DATE "Sat Mar 19 14:28:48 2022 +0800"
+#define RELEASE_AUTHOR "wuhuating"
 
 static inline void LogVersionInfo(void)
 {
@@ -55,3 +55,4 @@ static inline void LogVersionInfo(void)
 #endif
 
 #endif
+

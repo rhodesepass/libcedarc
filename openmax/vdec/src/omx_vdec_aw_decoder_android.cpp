@@ -56,6 +56,11 @@ using namespace android;
     #define ION_NULL_VALUE (NULL)
 #endif
 
+#ifdef CONF_DI_PROCESS_3_PICTURE
+#define DI_PROCESS_3_PICTURE (1)
+#else
+#define DI_PROCESS_3_PICTURE (0)
+#endif
 
 typedef struct OMXOutputBufferInfoA {
     ANativeWindowBuffer*  pWindowBuf;
@@ -86,6 +91,12 @@ typedef struct TranBufferInfo
     int   nHeight;
 }TranBufferInfo;
 
+typedef struct DiOutBufferInfo
+{
+    VideoPicture* pArrPic[DI_BUFFER_NUM_KEEP_IN_OMX];
+    OMX_S32 nValidSize;
+}DiOutBufferInfo;
+
 typedef struct OmxAwDecoderContext
 {
     OmxDecoder             base;
@@ -115,6 +126,7 @@ typedef struct OmxAwDecoderContext
     OMX_U32                mOutBufferNumDecoderNeed;
     OMX_S32                mExtraOutBufferNum;
     OMX_BOOL               bHadGetVideoFbmBufInfoFlag;
+    OMX_BOOL               bHadInitDecoderFlag;
     OMX_BOOL               bInputEosFlag;
     OMX_BOOL               bIsSecureVideoFlag;
     OMX_BOOL               bSurpporNativeHandle;
@@ -137,6 +149,14 @@ typedef struct OmxAwDecoderContext
     VideoPicture*          pPicture;
     OMX_U32                mPicNum;
 
+    Deinterlace*           mDi;
+    OMX_S32                mEnableDiFlag;
+    OMX_S32                mDiProcessNum;   //* 1 or 2
+    OMX_S32                mDiProcessCount; //* from 0 to 1
+    VideoPicture*          pPrePrePicture;
+    VideoPicture*          pPrePicture;
+    VideoPicture*          pCurPicture;
+    DiOutBufferInfo        mDiOutBufferInfo;
 }OmxAwDecoderContext;
 
 #if ENABLE_SHOW_BUFINFO_STATUS
@@ -153,11 +173,12 @@ static void showBufferInfoArrStatus(OmxAwDecoderContext *pCtx)
                 i, OMX_MAX_VIDEO_BUFFER_NUM - 1);
             break;
         }
-        logd("i:%2d, pHeadBufInfo:%10p, pic:%10p, status: %s",
+        logd("i:%2d, pHeadBufInfo:%10p, pic:%10p, status: %s fd: %d",
             i,
             pCtx->mOutputBufferInfoArr[i].pHeadBufInfo,
             pCtx->mOutputBufferInfoArr[i].pVideoPicture,
-            statusToString(pCtx->mOutputBufferInfoArr[i].mStatus));
+            statusToString(pCtx->mOutputBufferInfoArr[i].mStatus),
+            pCtx->mOutputBufferInfoArr[i].pVideoPicture->nBufFd);
     }
     logd("***********show status end***********");
 }
@@ -199,6 +220,32 @@ static void savePictureForDebug(OmxAwDecoderContext *pCtx,VideoPicture* pVideoPi
 }
 #endif
 
+static OMX_S32 setOutBufferStatus(OmxAwDecoderContext *pCtx, VideoPicture* pPicture,
+                                     enum OutBufferStatus eStatus)
+{
+    OMX_U32 i = 0;
+
+    if(pPicture == NULL)
+        return -1;
+
+    OMX_U32 num = getPortAllocSize(pCtx->pOutPort);
+
+    for(i=0; i<num; i++)
+    {
+        if(pCtx->mOutputBufferInfoArr[i].pVideoPicture == pPicture)
+            break;
+    }
+    if(i == num)
+    {
+        loge("the picture request from decoder is not match");
+        return -1;
+    }
+
+    pCtx->mOutputBufferInfoArr[i].mStatus = eStatus;
+    return 0;
+
+}
+
 static OMX_U32 anGetStreamFormat(OMX_VIDEO_CODINGTYPE videoCoding)
 {
     switch(videoCoding)
@@ -208,7 +255,7 @@ static OMX_U32 anGetStreamFormat(OMX_VIDEO_CODINGTYPE videoCoding)
         case OMX_VIDEO_CodingMPEG1:
             return VIDEO_CODEC_FORMAT_MPEG1;//mpeg1
         case OMX_VIDEO_CodingMPEG2:
-            return OMX_VIDEO_CodingMPEG2;//mpeg2
+            return VIDEO_CODEC_FORMAT_MPEG2;//mpeg2
         case OMX_VIDEO_CodingMPEG4:
             return VIDEO_CODEC_FORMAT_XVID;//xvid-mpeg4
         case OMX_VIDEO_CodingMSMPEG4V1:
@@ -344,6 +391,34 @@ static int anDealWithInitData(OmxAwDecoderContext *pCtx)
     return -1;
 }
 
+static int initDeinterlace(OmxAwDecoderContext *pCtx)
+{
+    #if(DISABLE_DEINTERLACE_FUNCTION == 1)
+    pCtx->mEnableDiFlag = 0;
+
+    logd("**** initDeinterlace: enableFlag = %d, num = %d",
+        (int)pCtx->mEnableDiFlag, (int)pCtx->mDiProcessNum);
+    return 0;
+    #endif
+
+    if(CdcDiInit(pCtx->mDi) == 0)
+    {
+        int di_flag = CdcDiFlag(pCtx->mDi);
+        pCtx->mDiProcessNum = (di_flag == DE_INTERLACE_HW) ? 2 : 1;
+        pCtx->mEnableDiFlag = 1;
+    }
+    else
+    {
+        loge(" open deinterlace failed , we not to use deinterlace!");
+        pCtx->mEnableDiFlag = 0;
+    }
+
+    logd("**** initDeinterlace: enableFlag = %d, num = %d",
+        (int)pCtx->mEnableDiFlag, (int)pCtx->mDiProcessNum);
+
+    return 0;
+}
+
 static int anGetVideoFbmBufInfo(OmxAwDecoderContext *pCtx)
 {
     OmxAcquireMutex(pCtx->awMutexHandler);
@@ -369,6 +444,12 @@ static int anGetVideoFbmBufInfo(OmxAwDecoderContext *pCtx)
                 setPortColorFormat(pCtx->pOutPort, HAL_PIXEL_FORMAT_YCrCb_420_SP);
             //else default OMX_COLOR_FormatYUV420Planar
         }
+
+        if(pCtx->mEnableDiFlag == -1 && pFbmBufInfo->bProgressiveFlag == 0 && pCtx->mDi != NULL)
+        {
+            initDeinterlace(pCtx);
+        }
+
         if(pFbmBufInfo->nBufNum > (OMX_MAX_VIDEO_BUFFER_NUM - 2))
             pFbmBufInfo->nBufNum = OMX_MAX_VIDEO_BUFFER_NUM - 2;
 
@@ -646,10 +727,10 @@ static int initBufferInfo(OmxAwDecoderContext *pCtx,
                                         int *nBufFd)
 {
     OMX_U32 i;
-    void* dst;
+    void* dst = NULL;
     ion_handle_abstract_t handle_ion    = ION_NULL_VALUE;
     uintptr_t             nPhyaddress   = -1;
-    //uintptr_t             nTEEaddress   = -1;
+    uintptr_t             nTEEaddress   = -1;
     buffer_handle_t       pBufferHandle = NULL;
 
 
@@ -711,8 +792,10 @@ static int initBufferInfo(OmxAwDecoderContext *pCtx,
             return -1;
         }
         nPhyaddress = CdcIonGetPhyAdr(pCtx->mIonFd, (uintptr_t)handle_ion);
-        //if(pCtx->bIsSecureVideoFlag)
-        //    nTEEaddress = CdcIonGetTEEAdr(pCtx->mIonFd, (uintptr_t)handle_ion);
+        if(pCtx->bIsSecureVideoFlag)
+        {
+            nTEEaddress = CdcIonGetTEEAdr(pCtx->mIonFd, (uintptr_t)handle_ion);
+        }
     }
     else
     {
@@ -722,7 +805,7 @@ static int initBufferInfo(OmxAwDecoderContext *pCtx,
 
     nPhyaddress -= pCtx->nPhyOffset;
 
-  //  if(!pCtx->bIsSecureVideoFlag)
+    if(!pCtx->bIsSecureVideoFlag)
     {
         CdcIonMmap(*nBufFd,pOutBufHdr->nAllocLen,(unsigned char **)&dst);
 
@@ -746,10 +829,11 @@ static int initBufferInfo(OmxAwDecoderContext *pCtx,
     pCtx->mOutputBufferInfoArr[i].nVirAddrSize = pOutBufHdr->nAllocLen;
     pCtx->mOutputBufferInfoArr[i].handle_ion   = handle_ion;
     pCtx->mOutputBufferInfoArr[i].nBufFd   = *nBufFd;
-    //if(!pCtx->bIsSecureVideoFlag)
+    //nTEEaddress is assigned to pBufVirAddr for saving picture in vdecoder.
+    if(!pCtx->bIsSecureVideoFlag)
         pCtx->mOutputBufferInfoArr[i].pBufVirAddr  = (char*)dst;
-   // else
-   //     pCtx->mOutputBufferInfoArr[i].pBufVirAddr  = (char*)nTEEaddress;
+    else
+        pCtx->mOutputBufferInfoArr[i].pBufVirAddr  = (char*)nTEEaddress;
     pCtx->mOutputBufferInfoArr[i].pBufPhyAddr  = (char*)nPhyaddress;
     pCtx->mOutputBufferInfoArr[i].pHeadBufInfo = pOutBufHdr;
     pCtx->mOutputBufferInfoArr[i].pMetaDataVirAddr     = pMetaDataVirAddr;
@@ -818,11 +902,30 @@ static int returnInitBuffer(OmxAwDecoderContext *pCtx,
                             OMX_U32 index)
 {
     int mRet = -1;
+    int i = 0;
     VideoPicture mVideoPicture;
     VideoPicture* pVideoPicture = NULL;
+
+    // the buffer is used to deinterlace, so it cannot be used by decoder
+    OMX_S32 nAsDiOutBufferFlag = 0;
+    // the flag used to ReturnRelasePicture to decoder.
+    // if is 1, decoder cannot use this buffer,
+    // because it is reserved for di
+    OMX_S32 nForbiddenUseFlag = 0;
     memset(&mVideoPicture, 0, sizeof(VideoPicture));
+
+    if(pCtx->mDi && pCtx->mEnableDiFlag>0 && pCtx->mDiOutBufferInfo.nValidSize < DI_BUFFER_NUM_KEEP_IN_OMX)
+    {
+        nAsDiOutBufferFlag = 1;
+        nForbiddenUseFlag = 1;
+    }
+    logv("nAsDiOutBufferFlag: %d, pCtx->mDiOutBufferInfo.nValidSize: %d",
+        (int)nAsDiOutBufferFlag, (int)pCtx->mDiOutBufferInfo.nValidSize);
+
     if(pCtx->mSetToDecoderBufferNum >= pCtx->mOutBufferNumDecoderNeed)
     {
+        logw("the buffer number of ACodec is not equal to FBM buffer number, please check it");
+        abort();
         pCtx->mOutputBufferInfoArr[index].pHeadBufInfo = pOutBufHdr;
         pCtx->mOutputBufferInfoArr[index].mStatus      = OWNED_BY_US;
 #if ENABLE_SHOW_BUFINFO_STATUS
@@ -836,13 +939,19 @@ static int returnInitBuffer(OmxAwDecoderContext *pCtx,
         if(mRet == 0)
         {
             pCtx->mSetToDecoderBufferNum++;
+            // in seek case
+            logd("pCtx->mNeedReSetToDecoderBufferNum: %lu", pCtx->mNeedReSetToDecoderBufferNum);
             if(pCtx->mNeedReSetToDecoderBufferNum > 0)
             {
                 if(RequestReleasePicture(pCtx->m_decoder) != NULL)
                 {
                     pCtx->mNeedReSetToDecoderBufferNum--;
                     pVideoPicture = ReturnRelasePicture(pCtx->m_decoder,
-                                                        &mVideoPicture, 0);
+                                                        &mVideoPicture, nForbiddenUseFlag);
+                    if(nAsDiOutBufferFlag == 1)
+                    {
+                        pCtx->mOutputBufferInfoArr[index].mStatus = OWNED_BY_US;
+                    }
                 }
                 else
                 {
@@ -850,13 +959,38 @@ static int returnInitBuffer(OmxAwDecoderContext *pCtx,
                     return -1;
                 }
             }
-            else
+            else // start case:
             {
                 pVideoPicture = SetVideoFbmBufAddress(pCtx->m_decoder,
-                                                      &mVideoPicture, 0);
-                logd("*** call SetVideoFbmBufAddress: pVideoPicture(%p)",
-                     pVideoPicture);
+                                                      &mVideoPicture, nForbiddenUseFlag);
+                logd("*** call SetVideoFbmBufAddress: pVideoPicture(%p), bufFd: %d", pVideoPicture, pVideoPicture->nBufFd);
+
+                if(nAsDiOutBufferFlag == 1)
+                {
+                    pCtx->mOutputBufferInfoArr[index].mStatus = OWNED_BY_US;
+                }
             }
+
+            if(nAsDiOutBufferFlag == 1)
+            {
+                for(i=0; i<DI_BUFFER_NUM_KEEP_IN_OMX; i++)
+                {
+                    if(pCtx->mDiOutBufferInfo.pArrPic[i] == NULL)
+                        break;
+                }
+
+                if(i<DI_BUFFER_NUM_KEEP_IN_OMX)
+                {
+                    pCtx->mDiOutBufferInfo.pArrPic[i] = pVideoPicture;
+                    pCtx->mDiOutBufferInfo.nValidSize ++;
+                }
+                else
+                {
+                    loge("** the mDiOutBufferInfo is full **");
+                    abort();
+                }
+            }
+
             OmxTryPostSem(pCtx->mSemOutBuffer);
             pCtx->mOutputBufferInfoArr[mVideoPicture.nBufId].pVideoPicture = pVideoPicture;
 
@@ -874,10 +1008,15 @@ static int returnArrangedBuffer(OmxAwDecoderContext *pCtx,
                                 OMX_BUFFERHEADERTYPE* pOutBufHdr,
                                 OMX_U32 index)
 {
+    int i=0;
     int mRet = -1;
     VideoPicture mVideoPicture;
     VideoPicture* pVideoPicture = NULL;
     memset(&mVideoPicture, 0, sizeof(VideoPicture));
+
+#if ENABLE_SHOW_BUFINFO_STATUS
+    showBufferInfoArrStatus(pCtx);
+#endif
 
     mRet = requestOutputBuffer(pCtx, &mVideoPicture, pOutBufHdr, OMX_FALSE);
     if(mRet == 0)
@@ -889,7 +1028,32 @@ static int returnArrangedBuffer(OmxAwDecoderContext *pCtx,
             return 0;
         }
         pVideoPicture = pCtx->mOutputBufferInfoArr[index].pVideoPicture;
-        ReturnPicture(pCtx->m_decoder, pVideoPicture);
+
+        // if the di buffer is not enough, the buffer should be used by di;
+        if(pCtx->mDi && pCtx->mEnableDiFlag>0 && pCtx->mDiOutBufferInfo.nValidSize < DI_BUFFER_NUM_KEEP_IN_OMX)
+        {
+            for(i=0; i<DI_BUFFER_NUM_KEEP_IN_OMX; i++)
+            {
+                if(pCtx->mDiOutBufferInfo.pArrPic[i] == NULL)
+                    break;
+            }
+
+            if(i<DI_BUFFER_NUM_KEEP_IN_OMX)
+            {
+                pCtx->mDiOutBufferInfo.pArrPic[i] = pVideoPicture;
+                pCtx->mDiOutBufferInfo.nValidSize ++;
+            }
+            else
+            {
+                loge("** the mDiOutBufferInfo is full **");
+                abort();
+            }
+            pCtx->mOutputBufferInfoArr[index].mStatus = OWNED_BY_US;
+        }
+        else
+        {
+            ReturnPicture(pCtx->m_decoder, pVideoPicture);
+        }
         OmxTryPostSem(pCtx->mSemOutBuffer);
         return 0;
     }
@@ -900,11 +1064,14 @@ static int returnArrangedBuffer(OmxAwDecoderContext *pCtx,
 static int returnBufferToDecdoer(OmxAwDecoderContext *pCtx)
 {
     OMX_U32 index = 0xff;
+    OMX_BOOL flag = OMX_FALSE;
     OMX_BUFFERHEADERTYPE*  pOutBufHdr = NULL;
     pOutBufHdr = doRequestPortBuffer(pCtx->pOutPort);
+
     if(pOutBufHdr != NULL)
     {
-        if(isToInitBuffer(pCtx, pOutBufHdr, &index))
+        flag = isToInitBuffer(pCtx, pOutBufHdr, &index);
+        if(flag == OMX_TRUE)
         {
             return returnInitBuffer(pCtx, pOutBufHdr, index);
         }
@@ -1347,7 +1514,227 @@ static OMX_BUFFERHEADERTYPE* anDrainCopy(OmxAwDecoderContext *pCtx)
     return pOutBufHdr;
 }
 
-static OMX_BUFFERHEADERTYPE* anDrainZeroCopy(OmxAwDecoderContext *pCtx)
+static OMX_BUFFERHEADERTYPE* drainOutBufferInterlace(OmxAwDecoderContext *pCtx)
+{
+    OMX_U32      i = 0;
+    OMX_S32      nDiBufferIndex = -1;
+    VideoPicture*           pPicture     = NULL;
+    VideoPicture*           pDiOutPicture = NULL;
+    OMX_BUFFERHEADERTYPE*   pOutBufHdr  = NULL;
+
+    if(pCtx->mDiOutBufferInfo.nValidSize <= 0)
+        return NULL;
+
+    // 1. find a valid buffer for deinterlace output
+    for(i=0; i<DI_BUFFER_NUM_KEEP_IN_OMX; i++)
+    {
+        if(pCtx->mDiOutBufferInfo.pArrPic[i] != NULL)
+            break;
+    }
+
+    if(i>=DI_BUFFER_NUM_KEEP_IN_OMX)
+    {
+        logw("cannot found the free di buffer");
+        return NULL;
+    }
+
+    pDiOutPicture = pCtx->mDiOutBufferInfo.pArrPic[i];
+    nDiBufferIndex = i;
+
+    // 2. get picture from decoder
+    if(pCtx->pCurPicture == NULL)
+    {
+        pCtx->mDiProcessCount = 0;
+
+        pPicture = RequestPicture(pCtx->m_decoder, 0);
+        if(pPicture == NULL)
+        {
+            logw("the pPicture is null when request displayer picture!");
+            return NULL;
+        }
+        logv("*** picture info: w(%d),h(%d),offset,t(%d),b(%d),l(%d),r(%d)",
+              pPicture->nWidth,pPicture->nHeight,pPicture->nTopOffset,
+              pPicture->nBottomOffset,pPicture->nLeftOffset,pPicture->nRightOffset);
+
+        //* we should return buffer to decoder if it was used as set eos to render
+        if(pCtx->mOutputBufferInfoArr[i].mUseDecoderBufferToSetEosFlag)
+        {
+            logw("detect the buffer had been used to set eos to render,\
+                  here, we not callback again!");
+            pCtx->mOutputBufferInfoArr[i].mStatus = OWNED_BY_RENDER;
+            pCtx->mOutputBufferInfoArr[i].mUseDecoderBufferToSetEosFlag = OMX_FALSE;
+            return NULL;
+        }
+
+        if(pPicture->bBottomFieldError || pPicture->bTopFieldError)
+        {
+            logw("the picture error , discard this frame");
+#if (DI_PROCESS_3_PICTURE)
+            if(pCtx->pPrePrePicture != pCtx->pPrePicture && pCtx->pPrePrePicture != NULL)
+            {
+                ReturnPicture(pCtx->m_decoder, pCtx->pPrePrePicture);
+                setOutBufferStatus(pCtx, pCtx->pPrePrePicture, OWNED_BY_DECODER);
+            }
+#endif
+
+            if(pCtx->pPrePicture != pCtx->pCurPicture && pCtx->pPrePicture!= NULL)
+            {
+                ReturnPicture(pCtx->m_decoder, pCtx->pPrePicture);
+                setOutBufferStatus(pCtx, pCtx->pPrePicture, OWNED_BY_DECODER);
+            }
+
+            pCtx->pPrePrePicture= NULL;
+    	    pCtx->pPrePicture = NULL;
+    	    pCtx->pCurPicture = NULL;
+            return NULL;
+        }
+
+        pCtx->pCurPicture = pPicture;
+        setOutBufferStatus(pCtx, pPicture, OWNED_BY_US);
+    }
+
+    #if (DI_PROCESS_3_PICTURE)
+    if(pCtx->pPrePrePicture == NULL)
+    {
+        pCtx->pPrePrePicture = pCtx->pCurPicture;
+        pCtx->pPrePicture = pCtx->pCurPicture;
+    }
+    #else
+    if(pCtx->pPrePicture == NULL)
+    {
+        pCtx->pPrePicture = pCtx->pCurPicture;
+    }
+    #endif
+
+    // 3. deinterlace process
+#if (DI_PROCESS_3_PICTURE)
+    int ret = CdcDiProcess2(pCtx->mDi, pCtx->pPrePrePicture, pCtx->pPrePicture,
+                            pCtx->pCurPicture, pDiOutPicture, pCtx->mDiProcessCount);
+    logv("**deinterlace: cdc di processes 3 input pictures, %d, %d, %d",
+        pCtx->pPrePrePicture->nBufFd, pCtx->pPrePicture->nBufFd, pCtx->pCurPicture->nBufFd);
+#else
+    int ret = CdcDiProcess(pCtx->mDi, pCtx->pPrePicture,
+                            pCtx->pCurPicture, pDiOutPicture, pCtx->mDiProcessCount);
+    logv("**deinterlace: cdc di processes 2 input pictures");
+#endif
+
+    if(ret != 0)
+    {
+        logw("deinterlace process failed, reset...");
+        CdcDiReset(pCtx->mDi);
+#if (DI_PROCESS_3_PICTURE)
+        if(pCtx->pPrePrePicture != pCtx->pPrePicture)
+        {
+            ReturnPicture(pCtx->m_decoder, pCtx->pPrePrePicture);
+            setOutBufferStatus(pCtx, pCtx->pPrePrePicture, OWNED_BY_DECODER);
+        }
+#endif
+
+        if(pCtx->pPrePicture != pCtx->pCurPicture)
+        {
+            ReturnPicture(pCtx->m_decoder, pCtx->pPrePicture);
+            setOutBufferStatus(pCtx, pCtx->pPrePicture, OWNED_BY_DECODER);
+        }
+
+#if (DI_PROCESS_3_PICTURE)
+        pCtx->pPrePrePicture = pCtx->pCurPicture;
+#endif
+        pCtx->pPrePicture = pCtx->pCurPicture;
+        pCtx->pCurPicture = NULL;
+        pCtx->mDiProcessCount = 0;
+
+        return NULL;
+    }
+
+#if(ENABLE_SAVE_PICTURE)
+    savePictureForDebug(pCtx, pDiOutPicture);
+#endif
+
+	pCtx->mDiProcessCount++;
+
+    // 4. return picture
+	if(pCtx->mDiProcessNum == 1 || (pCtx->mDiProcessNum == 2 && pCtx->mDiProcessCount >=2))
+	{
+#if (DI_PROCESS_3_PICTURE)
+        if(pCtx->pPrePrePicture != pCtx->pPrePicture && pCtx->pPrePrePicture != NULL)
+        {
+            ReturnPicture(pCtx->m_decoder, pCtx->pPrePrePicture);
+            setOutBufferStatus(pCtx, pCtx->pPrePrePicture, OWNED_BY_DECODER);
+        }
+
+        pCtx->pPrePrePicture = pCtx->pPrePicture;
+
+#else
+        if(pCtx->pPrePicture != pCtx->pCurPicture && pCtx->pPrePicture!= NULL)
+        {
+        ReturnPicture(pCtx->m_decoder, pCtx->pPrePicture);
+        setOutBufferStatus(pCtx, pCtx->pPrePicture, OWNED_BY_DECODER);
+        }
+#endif
+
+        pCtx->pPrePicture = pCtx->pCurPicture;
+        pCtx->pCurPicture = NULL;
+	}
+
+    OMX_U32 num = getPortAllocSize(pCtx->pOutPort);
+    for(i=0; i<num; i++)
+    {
+        if(pCtx->mOutputBufferInfoArr[i].pVideoPicture == pDiOutPicture)
+        break;
+    }
+    if(i == num)
+    {
+        loge("the picture request from decoder is not match");
+        abort();
+    }
+
+    pOutBufHdr = pCtx->mOutputBufferInfoArr[i].pHeadBufInfo;
+	//* set output buffer info
+    pOutBufHdr->nTimeStamp = pDiOutPicture->nPts;
+    pOutBufHdr->nOffset    = 0;
+    if(pOutBufHdr->pOutputPortPrivate != NULL)
+    {
+        AW_OMX_VIDEO_HDR_INFO* pHdrInfo
+            = (AW_OMX_VIDEO_HDR_INFO*)pOutBufHdr->pOutputPortPrivate;
+
+        pHdrInfo->nExtMatrixCoeffs = pDiOutPicture->matrix_coeffs;
+        pHdrInfo->nExtVideoFullRangeFlag = pDiOutPicture->video_full_range_flag;
+        pHdrInfo->nExtTransferCharacteristics = pDiOutPicture->transfer_characteristics;
+
+        logv("***hdr info: %lu, %lu, %lu",
+            pHdrInfo->nExtMatrixCoeffs,
+            pHdrInfo->nExtVideoFullRangeFlag,
+            pHdrInfo->nExtTransferCharacteristics);
+    }
+    //setOutBufferStatus(pCtx, pDiOutPicture, OWNED_BY_RENDER);
+    pCtx->mOutputBufferInfoArr[i].mStatus = OWNED_BY_RENDER;
+    pCtx->mDiOutBufferInfo.pArrPic[nDiBufferIndex] = NULL;
+    pCtx->mDiOutBufferInfo.nValidSize--;
+
+#if ENABLE_SHOW_BUFINFO_STATUS
+    showBufferInfoArrStatus(pCtx);
+#endif
+
+    OMX_PARAM_PORTDEFINITIONTYPE* outDef = getPortDef(pCtx->pOutPort);
+#ifdef CONF_KITKAT_AND_NEWER
+    if(pCtx->bStoreOutputMetaDataFlag==OMX_TRUE)
+    {
+        pOutBufHdr->nFilledLen = sizeof(VideoDecoderOutputMetaData);
+    }
+    else
+    {
+        pOutBufHdr->nFilledLen = (outDef->format.video.nFrameWidth* \
+                                  outDef->format.video.nFrameHeight)*3/2;
+    }
+#else
+    pOutBufHdr->nFilledLen = (outDef->format.video.nFrameWidth *
+                              outDef->format.video.nFrameHeight) * 3 / 2;
+#endif
+
+    return pOutBufHdr;
+}
+
+static OMX_BUFFERHEADERTYPE* drainOutBufferProgressive(OmxAwDecoderContext *pCtx)
 {
     OMX_U32      i = 0;
     VideoPicture*           pPicture     = NULL;
@@ -1438,7 +1825,14 @@ static OMX_BUFFERHEADERTYPE* anDrainZeroCopy(OmxAwDecoderContext *pCtx)
                               outDef->format.video.nFrameHeight) * 3 / 2;
 #endif
     return pOutBufHdr;
+}
 
+static OMX_BUFFERHEADERTYPE* anDrainZeroCopy(OmxAwDecoderContext *pCtx)
+{
+    if(pCtx->mEnableDiFlag>0 && pCtx->mDi)
+        return drainOutBufferInterlace(pCtx);
+    else
+        return drainOutBufferProgressive(pCtx);
 }
 
 static int freeVirAddrOfMetadataBuffer(int mIonFd,
@@ -1548,8 +1942,25 @@ static void standbyOutBufferArr(OmxAwDecoderContext *pCtx)
             logd("** fillbufferDone owned_by_us, i[%d]", i);
             pCtx->callback(pCtx->pUserData, AW_OMX_CB_FILL_BUFFER_DONE,
                             pCtx->mOutputBufferInfoArr[i].pHeadBufInfo);
+
+            // in seek case, we should return the picture to decoder
+            if(pCtx->mOutputBufferInfoArr[i].pVideoPicture != NULL && pCtx->m_decoder && pCtx->bFlushFlag)
+            {
+
+                logd("pCtx->m_decoder: %p, pPic[%p]", pCtx->m_decoder, pCtx->mOutputBufferInfoArr[i].pVideoPicture);
+                ReturnPicture(pCtx->m_decoder,
+                              pCtx->mOutputBufferInfoArr[i].pVideoPicture);
+                OmxTryPostSem(pCtx->mSemOutBuffer);
+            }
         }
     }
+
+    pCtx->pCurPicture    = NULL;
+    pCtx->pPrePicture    = NULL;
+    #if (DI_PROCESS_3_PICTURE)
+    pCtx->pPrePrePicture = NULL;
+    #endif
+    memset(&pCtx->mDiOutBufferInfo, 0, sizeof(DiOutBufferInfo));
     freeOutputBufferInfoArr(pCtx);
 }
 
@@ -1583,11 +1994,9 @@ static OMX_ERRORTYPE __anGetExtPara(OmxDecoder* pDec,
                 // software decoder, gpu use this usage to malloc buffer with cache.
                 param->nUsage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
             }
-            else
-            {
-                //* gpu use this usage to malloc continuous physical buffer.
-                param->nUsage |= GRALLOC_USAGE_HW_2D;
-            }
+            //* gpu use this usage to allocate continuous physical buffer.
+            param->nUsage |= GRALLOC_USAGE_HW_2D;
+
             logd(" ===== get uage: %lu", param->nUsage);
             break;
         }
@@ -1814,8 +2223,15 @@ static int __anPrepare(OmxDecoder* pDec)
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
 
     int ret = -1;
-    if(-1 == anDealWithInitData(pCtx))
-        return -1;
+    //In widevine L1 case, init data would not be dealt.
+    if(!pCtx->bIsSecureVideoFlag)
+    {
+        if(-1 == anDealWithInitData(pCtx))
+        {
+            return -1;
+        }
+    }
+
     logd("Prepare decoder begin!");
     anGetStremInfo(pCtx);
     OmxAcquireMutex(pCtx->awMutexHandler);
@@ -1826,15 +2242,14 @@ static int __anPrepare(OmxDecoder* pDec)
     }
 
 #ifdef CONF_OMX_USE_ZERO_COPY
-    if(!pCtx->pOutPort->bAllocBySelfFlags)
+    if(!pCtx->pOutPort->bAllocBySelfFlags || pCtx->bIsSecureVideoFlag)
     {
         pCtx->bUseZeroCopyBuffer = OMX_TRUE;
         pCtx->mVideoConfig.bGpuBufValid = 1;
     }
-/*
-    if(pCtx->bIsSecureVideoFlag == OMX_TRUE)
-        pCtx->m_videoConfig.bSecureosEn = 1;
-*/
+
+    if(pCtx->bIsSecureVideoFlag)
+        pCtx->mVideoConfig.bSecureosEn = 1;
 #endif
 
 
@@ -1868,7 +2283,16 @@ static int __anPrepare(OmxDecoder* pDec)
 
     pCtx->mVideoConfig.bDispErrorFrame = 1;
 
-    pCtx->mVideoConfig.nDeInterlaceHoldingFrameBufferNum = 0;
+    int nDiBufferNum = 0;
+    //* add the di-buffer-num by default if picture size less than 4k, as we will enable di function
+    //* (4k has no interlace video)
+    if (pCtx->mStreamInfo.nWidth < 3840 && pCtx->mStreamInfo.nHeight < 2160)
+        nDiBufferNum = DI_BUFFER_NUM_KEEP_IN_OMX;
+
+    logd("set nDisplayHoldingFrameBufferNum : %lu, nDiBufferNum = %d",
+          pCtx->mExtraOutBufferNum, nDiBufferNum);
+
+    pCtx->mVideoConfig.nDeInterlaceHoldingFrameBufferNum = nDiBufferNum;
     if(pCtx->bUseZeroCopyBuffer)
     {
         pCtx->mVideoConfig.nDisplayHoldingFrameBufferNum \
@@ -1881,10 +2305,16 @@ static int __anPrepare(OmxDecoder* pDec)
     pCtx->mVideoConfig.nDecodeSmoothFrameBufferNum \
                          = NUM_OF_PICTURES_FOR_EXTRA_SMOOTH;
 
-
-   // if(pCtx->mIsSecureVideoFlag == OMX_TRUE)
-    pCtx->mVideoConfig.memops = MemAdapterGetOpsS();
-
+    if(pCtx->bIsSecureVideoFlag)
+    {
+        pCtx->mVideoConfig.memops = SecureMemAdapterGetOpsS();
+        pCtx->mVideoConfig.nDisplayHoldingFrameBufferNum \
+                         = DISPLAY_HOLH_BUFFER_NUM_DEFAULT;
+    }
+    else
+    {
+        pCtx->mVideoConfig.memops = MemAdapterGetOpsS();
+    }
     pCtx->decMemOps     =  pCtx->mVideoConfig.memops;
     CdcMemOpen(pCtx->decMemOps);
 
@@ -1901,6 +2331,7 @@ static int __anPrepare(OmxDecoder* pDec)
         OmxReleaseMutex(pCtx->awMutexHandler);
         return ret;
     }
+    pCtx->bHadInitDecoderFlag = OMX_TRUE;
     OmxReleaseMutex(pCtx->awMutexHandler);
     OmxTryPostSem(pCtx->mSemInData);
     OmxTryPostSem(pCtx->mSemOutBuffer);
@@ -2193,6 +2624,13 @@ static inline void __anFlush(OmxDecoder* pDec)
     }
     if(pCtx->bUseZeroCopyBuffer)
     {
+        pCtx->pCurPicture    = NULL;
+        pCtx->pPrePicture    = NULL;
+        #if(DI_PROCESS_3_PICTURE)
+        pCtx->pPrePrePicture = NULL;
+        #endif
+        memset(&pCtx->mDiOutBufferInfo, 0, sizeof(DiOutBufferInfo));
+
         pCtx->bFlushFlag = OMX_TRUE;
         standbyOutBufferArr(pCtx);
         pCtx->bFlushFlag = OMX_FALSE;
@@ -2317,6 +2755,7 @@ static void __anSetExtBufNum(OmxDecoder* pDec, OMX_S32 num)
 static OMX_U8* __anAllocatePortBuffer(OmxDecoder* pDec, AwOmxVdecPort* port, OMX_U32 size)
 {
     OmxAwDecoderContext *pCtx = (OmxAwDecoderContext*)pDec;
+    int nTimeout = 0;
     if(isInputPort(port) && pCtx->bIsSecureVideoFlag)
     {
         OMX_U8* pInBuffer = NULL;
@@ -2324,6 +2763,17 @@ static OMX_U8* __anAllocatePortBuffer(OmxDecoder* pDec, AwOmxVdecPort* port, OMX
         {
             pCtx->secureMemOps = SecureMemAdapterGetOpsS();
             CdcMemOpen(pCtx->secureMemOps);
+        }
+        while(!pCtx->bHadInitDecoderFlag && nTimeout < OMX_MAX_TIMEOUTS)
+        {
+            nTimeout++;
+            logd("wait decoder to open....");
+            usleep(10*1000);
+        }
+        if(nTimeout == OMX_MAX_TIMEOUTS)
+        {
+            loge("time out to wait decoder to open.");
+            return NULL;
         }
 #if(ADJUST_ADDRESS_FOR_SECURE_OS_OPTEE)
         pInBuffer = (OMX_U8*)VideoDecoderPallocIonBuf(pCtx->m_decoder, size);
@@ -2411,7 +2861,7 @@ static OmxDecoderOpsT mAwDecoderOps =
 };
 
 
-OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out)
+OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out, OMX_BOOL bIsSecureVideoFlag)
 {
     logv("OmxDecoderCreate.");
     OmxAwDecoderContext* pCtx;
@@ -2430,7 +2880,7 @@ OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out)
     pCtx->mSemInData    = OmxCreateSem("InDataSem",    0, 0, OMX_FALSE);
     pCtx->mSemOutBuffer = OmxCreateSem("OutBufferSem", 0, 0, OMX_FALSE);
     pCtx->mSemValidPic  = OmxCreateSem("ValidPicSem",  0, 0, OMX_FALSE);
-
+    pCtx->bUseZeroCopyBuffer = OMX_TRUE;
     pCtx->mIonFd = -1;
     pCtx->mIonFd = ion_open();
     logd("ion open fd = %d",pCtx->mIonFd);
@@ -2468,7 +2918,19 @@ OmxDecoder* OmxDecoderCreate(AwOmxVdecPort* in, AwOmxVdecPort* out)
         logd("** nPhyOffset = %lx",pCtx->nPhyOffset);
     }
 
+    #ifdef CONF_ENABLE_OPENMAX_DI_FUNCTION
+    pCtx->mEnableDiFlag = -1;
+    pCtx->mDi = DeinterlaceCreate_Omx();
+    if(pCtx->mDi == NULL)
+    {
+        loge("deinterlaceCreate_omx failed");
+    }
+    #endif
+
     pCtx->base.ops = &mAwDecoderOps;
+    if(bIsSecureVideoFlag)
+        pCtx->bIsSecureVideoFlag = OMX_TRUE;
+
     return (OmxDecoder*)&pCtx->base;
 }
 
@@ -2499,6 +2961,10 @@ void OmxDestroyDecoder(OmxDecoder* pDec)
     if(pCtx->decMemOps)
     {
         CdcMemClose(pCtx->decMemOps);
+    }
+    if(pCtx->mDi)
+    {
+        CdcDiDestroy(pCtx->mDi);
     }
     if(pCtx->secureMemOps != NULL)
     {
